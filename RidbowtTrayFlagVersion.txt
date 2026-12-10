@@ -1,0 +1,3 @@
+VER: 2.0.0
+REL: Initial Lazarus release
+MES: Ridbowt Tray Flag is up to date.

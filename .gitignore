@@ -1,0 +1,21 @@
+# Lazarus / Free Pascal build artifacts
+lib/
+backup/
+generated/
+release/
+build/embedded-resources/
+
+*.lps
+*.compiled
+*.o
+*.ppu
+*.res
+*.exe
+*.dbg
+
+# Local application files
+/RidbowtTrayFlag.ini
+/RidbowtTrayFlag.log
+
+# Temporary backup files
+*.bak

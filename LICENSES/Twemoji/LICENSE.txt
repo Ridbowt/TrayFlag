@@ -1,0 +1,7 @@
+Emoji graphics: Twemoji (https://github.com/jdecked/twemoji)
+Copyright 2019 Twitter, Inc and other contributors
+Licensed under CC-BY 4.0: https://creativecommons.org/licenses/by/4.0/
+Files are resized copies of the original 72x72 PNGs.
+
+Additional note:
+The file 1f6e9.png (light-blue paper plane) is an original graphic created specifically for this project and is not part of the Twemoji package.

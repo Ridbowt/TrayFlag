@@ -1,0 +1,11 @@
+object FormTrayMenu: TFormTrayMenu
+  Left = 349
+  Height = 400
+  Top = 250
+  Width = 220
+  Caption = 'FormTrayMenu'
+  Color = clBtnFace
+  FormStyle = fsStayOnTop
+  KeyPreview = True
+  LCLVersion = '4.8.0.0'
+end

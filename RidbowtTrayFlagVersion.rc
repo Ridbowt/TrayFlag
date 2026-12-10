@@ -1,0 +1,29 @@
+1 VERSIONINFO
+FILEVERSION     2,0,0,0
+PRODUCTVERSION  2,0,0,0
+FILEFLAGSMASK   0x3fL
+FILEFLAGS       0x0L
+FILEOS          0x00040004L
+FILETYPE        0x1L
+FILESUBTYPE     0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName",      "Ridbowt"
+            VALUE "FileDescription",  "Ridbowt Tray Flag - IP address and country indicator"
+            VALUE "FileVersion",      "2.0.0.0"
+            VALUE "InternalName",     "RidbowtTrayFlag"
+            VALUE "LegalCopyright",   "Copyright (c) 2025-2026 Ridbowt"
+            VALUE "OriginalFilename", "RidbowtTrayFlag.exe"
+            VALUE "ProductName",      "Ridbowt Tray Flag"
+            VALUE "ProductVersion",   "2.0.0.0"
+            VALUE "Comments",         "Release date: 2026-12-10 | https://github.com/Ridbowt/TrayFlag"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END
