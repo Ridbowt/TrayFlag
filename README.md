@@ -11,7 +11,7 @@ Check your external IP address at a glance, see its approximate location, identi
 - **Country Flag Indicator** — see your current country flag in the Windows system tray.
 - **Public IP Checker** — quickly check your current public IPv4 or IPv6 address.
 - **IP Geolocation** — view your country, city, and network provider.
-- **Cloudflare WARP Indicator** — identify a detected Cloudflare WARP connection.
+- **Cloudflare WARP Detection.** The application detects an active Cloudflare WARP connection and displays an additional indicator.
 - **Automatic IP Checks** — periodically checks your public IP and refreshes location information.
 - **IP Change Notifications** — optional sound alerts and notifications when your IP address or connection status changes.
 - **Adaptive Checking** — reduces checking frequency while your computer is idle.
@@ -95,7 +95,9 @@ Changes are saved when you click **OK**.
 
 ## 🖼️ Screenshots
 
-Screenshots and illustrated setup instructions will be added here.
+| Menu | Settings | About |
+|:---:|:---:|:---:|
+| ![Menu](screenshots/01_RidbowtTrayFlag-menu-EN.png) | ![Settings](screenshots/02_RidbowtTrayFlag-settings-EN.png) | ![About](screenshots/03_RidbowtTrayFlag-about-EN.png) |
 
 ## 🛠️ Building from Source
 
