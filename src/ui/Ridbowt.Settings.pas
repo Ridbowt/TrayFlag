@@ -22,15 +22,18 @@ type
     FIntervalSpin: TSpinEdit;
     FNotifyCheck: TCheckBox;
     FAutoCheck: TCheckBox;
+    FLogCheck: TCheckBox;
     FPortableCheck: TCheckBox;
     FNotifyCheckLabel: TLabel;
     FAutoCheckLabel: TLabel;
+    FLogCheckLabel: TLabel;
+    FLogFileLabel: TLabel;
     FPortableCheckLabel: TLabel;
     FIdleThresholdSpin: TSpinEdit;
     FIntervalValue: TEdit;
     FIdleThresholdValue: TEdit;
     FTokenEdit: TEdit;
-    FTokenToggle: TLabel;
+    FTokenToggle: TImage;
     FOkButton: TPanel;
     FCancelButton: TPanel;
     FConfig: TAppConfig;
@@ -38,7 +41,7 @@ type
     FI18nDir: string;
     FLangValue: TLabel;
     FVolumeValue: TLabel;
-    FPopupForm: TForm;
+    FPopupForm: TPanel;
     FPopupList: TListBox;
     FPopupTarget: TComboBox;
     FHotIndex: Integer;
@@ -53,13 +56,16 @@ type
     procedure PopupMouseLeave(Sender: TObject);
     procedure PopupItemClick(Sender: TObject);
     procedure PopupDeactivate(Sender: TObject);
+    procedure ClosePopup;
     procedure NumericEditChange(Sender: TObject);
     procedure NumericEditExit(Sender: TObject);
     procedure NumericArrowClick(Sender: TObject);
     procedure CheckLabelClick(Sender: TObject);
     procedure OkClick(Sender: TObject);
+    procedure LogFileClick(Sender: TObject);
     procedure CancelClick(Sender: TObject);
     procedure TokenToggleClick(Sender: TObject);
+    procedure UpdateTokenToggleIcon;
   public
     constructor CreateNew(AOwner: TComponent; Num: Integer); override;
     procedure Bind(AConfig: TAppConfig; const AI18nDir: string;
@@ -73,12 +79,24 @@ implementation
 
 uses
   Dialogs, Ridbowt.Themes, Ridbowt.DarkControls, Ridbowt.Emoji,
-  Ridbowt.Resources;
+  Ridbowt.Resources, Ridbowt.Paths;
 
 // SetForegroundWindow объявлена напрямую: модуль Windows здесь не нужен,
 // он переопределяет TRect и Point и ломает заголовки методов ниже.
 function WinSetForegroundWindow(hWnd: PtrUInt): LongBool; stdcall;
   external 'user32.dll' name 'SetForegroundWindow';
+
+function WinGetWindowLongPtr(hWnd: PtrUInt;
+  nIndex: LongInt): PtrInt; stdcall;
+  external 'user32.dll' name 'GetWindowLongPtrW';
+
+function WinSetWindowLongPtr(hWnd: PtrUInt;
+  nIndex: LongInt; dwNewLong: PtrInt): PtrInt; stdcall;
+  external 'user32.dll' name 'SetWindowLongPtrW';
+
+const
+  GWL_EXSTYLE = -20;
+  WS_EX_NOACTIVATE = $08000000;
 
 var
   GSettingsForm: TFormSettings = nil;
@@ -176,7 +194,7 @@ begin
   ShowHint := True;
   Color := THEME_BG_COLOR;
   ClientWidth := 380;
-  ClientHeight := 428;
+  ClientHeight := 448;
 
   Y := 12;
 
@@ -373,20 +391,18 @@ begin
   FTokenEdit.Font.Name := 'Inter 18pt';
   FTokenEdit.Font.Size := 9;
   FTokenEdit.Font.Color := THEME_TEXT_COLOR;
-  FTokenEdit.SetBounds(6, 3, 286, 18);
+  FTokenEdit.SetBounds(6, 3, 300, 18);
   FTokenEdit.PasswordChar := '*';
 
-  FTokenToggle := TLabel.Create(Self);
+  FTokenToggle := TImage.Create(Self);
   FTokenToggle.Parent := TokenInner;
-  FTokenToggle.Caption := '▼──▼';
-  FTokenToggle.SetBounds(300, 3, 40, 18);
-  FTokenToggle.Alignment := taCenter;
-  FTokenToggle.Layout := tlCenter;
-  FTokenToggle.Font.Name := 'Inter 18pt Medium';
-  FTokenToggle.Font.Size := 8;
-  FTokenToggle.Font.Color := THEME_TEXT_COLOR;
+  FTokenToggle.SetBounds(316, 0, 24, 24);
+  FTokenToggle.Center := True;
+  FTokenToggle.Transparent := True;
   FTokenToggle.Cursor := crHandPoint;
   FTokenToggle.OnClick := @TokenToggleClick;
+
+  UpdateTokenToggleIcon;
 
   Inc(Y, 32);
 
@@ -441,8 +457,24 @@ begin
   FAutoCheck := Chk('Start with Windows', FAutoCheckLabel);
   FPortableCheck := Chk('Portable Mode', FPortableCheckLabel);
 
+  FLogCheck := Chk('Enable logging', FLogCheckLabel);
+
+  // Log file link on the same row.
+  FLogFileLabel := TLabel.Create(Self);
+  FLogFileLabel.Parent := Self;
+  FLogFileLabel.Caption := 'RidbowtTrayFlag.log';
+  FLogFileLabel.Font.Name := 'Inter 18pt';
+  FLogFileLabel.Font.Size := 9;
+  FLogFileLabel.Font.Color := RGBToColor(90, 170, 230);
+  FLogFileLabel.Font.Style := [fsUnderline];
+  FLogFileLabel.Transparent := True;
+  FLogFileLabel.Cursor := crHandPoint;
+  FLogFileLabel.SetBounds(0, FLogCheckLabel.Top, 174, 20);
+  FLogFileLabel.Alignment := taLeftJustify;
+  FLogFileLabel.OnClick := @LogFileClick;
+
   FNoteLabel := Lbl('Changes apply immediately');
-  FNoteLabel.Top := FPortableCheckLabel.Top + 30;
+  FNoteLabel.Top := FLogCheckLabel.Top + 24;
   FNoteLabel.Font.Color := THEME_DISABLED_TEXT;
 
   FOkButton := CreateDarkButton(Self, 'OK', @OkClick,
@@ -452,26 +484,54 @@ begin
     ClientWidth - 90 - 16, ClientHeight - 40, 90, RGBToColor(96, 104, 115));
 end;
 
+procedure TFormSettings.LogFileClick(Sender: TObject);
+var
+  DataDir: string;
+  LogPath: string;
+begin
+  DataDir := GetDataDirectory;
+  LogPath := IncludeTrailingPathDelimiter(DataDir) +
+    'RidbowtTrayFlag.log';
+
+  if FileExists(LogPath) then
+    ExecuteProcess('explorer.exe', '/select,"' + LogPath + '"')
+  else
+    ExecuteProcess('explorer.exe', '"' + DataDir + '"');
+end;
+
+
 procedure TFormSettings.ComboFieldClick(Sender: TObject);
 var
   Display: TControl;
   P: TPoint;
   PopupHeight: Integer;
+  ClickedTarget: TComboBox;
 begin
   if not (Sender is TControl) then
     Exit;
 
   if TControl(Sender).Tag = 1 then
-    FPopupTarget := FLangCombo
+    ClickedTarget := FLangCombo
   else if TControl(Sender).Tag = 2 then
-    FPopupTarget := FVolumeCombo
+    ClickedTarget := FVolumeCombo
   else
     Exit;
 
-  if FPopupForm <> nil then
-    FreeAndNil(FPopupForm);
+  // The list is open: hide it. A second click on the same field only
+  // closes it; a click on the other field closes it and opens that one.
+  if (FPopupForm <> nil) and FPopupForm.Visible then
+  begin
+    ClosePopup;
+    if FPopupTarget = ClickedTarget then
+    begin
+      FPopupTarget := nil;
+      Exit;
+    end;
+  end;
 
-  if TControl(Sender).Tag = 1 then
+  FPopupTarget := ClickedTarget;
+
+  if ClickedTarget = FLangCombo then
     Display := FLangValue.Parent
   else
     Display := FVolumeValue.Parent;
@@ -483,38 +543,43 @@ begin
   if PopupHeight < 24 then
     PopupHeight := 24;
 
-  FPopupForm := TForm.Create(Self);
-  FPopupForm.BorderStyle := bsNone;
-  FPopupForm.Position := poDesigned;
-  FPopupForm.FormStyle := fsStayOnTop;
-  FPopupForm.Color := THEME_BORDER_COLOR;
-  FPopupForm.ClientWidth := Display.Width;
-  FPopupForm.ClientHeight := PopupHeight + 2;
-  FPopupForm.OnDeactivate := @PopupDeactivate;
+  // The list is a child panel of this form, not a separate window, so the
+  // settings window stays active (its title bar does not turn gray).
+  // Created once, then only shown and hidden.
+  if FPopupForm = nil then
+  begin
+    FPopupForm := TPanel.Create(Self);
+    FPopupForm.Parent := Self;
+    FPopupForm.BevelOuter := bvNone;
+    FPopupForm.Color := THEME_BORDER_COLOR;
+    FPopupForm.Visible := False;
 
-  P := Display.ClientToScreen(Types.Point(0, Display.Height));
-  FPopupForm.Left := P.X;
-  FPopupForm.Top := P.Y;
+    FPopupList := TListBox.Create(FPopupForm);
+    FPopupList.Parent := FPopupForm;
+    FPopupList.BorderStyle := bsNone;
+    FPopupList.Style := lbOwnerDrawFixed;
+    FPopupList.ItemHeight := 24;
+    FPopupList.Color := THEME_BG_COLOR;
+    FPopupList.Font.Name := 'Inter 18pt Medium';
+    FPopupList.Font.Size := 9;
+    FPopupList.Font.Color := THEME_TEXT_COLOR;
+    FPopupList.OnDrawItem := @PopupDrawItem;
+    FPopupList.OnClick := @PopupItemClick;
+    FPopupList.OnMouseMove := @PopupMouseMove;
+    FPopupList.OnMouseLeave := @PopupMouseLeave;
+  end;
 
-  FPopupList := TListBox.Create(FPopupForm);
-  FPopupList.Parent := FPopupForm;
+  // Position in the client coordinates of this form, right under the field.
+  P := ScreenToClient(Display.ClientToScreen(Types.Point(0, Display.Height)));
+  FPopupForm.SetBounds(P.X, P.Y, Display.Width, PopupHeight + 2);
   FPopupList.SetBounds(1, 1, Display.Width - 2, PopupHeight);
-  FPopupList.BorderStyle := bsNone;
-  FPopupList.Style := lbOwnerDrawFixed;
-  FPopupList.ItemHeight := 24;
-  FPopupList.Color := THEME_BG_COLOR;
-  FPopupList.Font.Name := 'Inter 18pt Medium';
-  FPopupList.Font.Size := 9;
-  FPopupList.Font.Color := THEME_TEXT_COLOR;
+
   FPopupList.Items.Assign(FPopupTarget.Items);
   FPopupList.ItemIndex := FPopupTarget.ItemIndex;
   FHotIndex := FPopupList.ItemIndex;
-  FPopupList.OnDrawItem := @PopupDrawItem;
-  FPopupList.OnClick := @PopupItemClick;
-  FPopupList.OnMouseMove := @PopupMouseMove;
-  FPopupList.OnMouseLeave := @PopupMouseLeave;
 
-  FPopupForm.Show;
+  FPopupForm.Visible := True;
+  FPopupForm.BringToFront;
   FPopupList.SetFocus;
 end;
 
@@ -578,6 +643,18 @@ begin
     FPopupList.Invalidate;
 end;
 
+// Hides the list. Focus is moved to the OK button BEFORE hiding: if the
+// focused list disappears first, Windows gives the focus to the first edit
+// field in tab order (update interval) and selects its text.
+procedure TFormSettings.ClosePopup;
+begin
+  if FOkButton.CanFocus then
+    ActiveControl := FOkButton;
+
+  if FPopupForm <> nil then
+    FPopupForm.Visible := False;
+end;
+
 procedure TFormSettings.PopupItemClick(Sender: TObject);
 begin
   if (FPopupTarget <> nil) and
@@ -592,8 +669,9 @@ begin
       FVolumeValue.Caption := FPopupTarget.Text;
   end;
 
-  if FPopupForm <> nil then
-    FPopupForm.Hide;
+  // Only hide: the panel is reused, never freed inside its own handler.
+  ClosePopup;
+  FPopupTarget := nil;
 end;
 
 procedure TFormSettings.PopupDeactivate(Sender: TObject);
@@ -785,6 +863,7 @@ begin
   FNotifyCheck.Checked := FConfig.Notifications;
   FAutoCheck.Checked := AutostartEnabled;
   FPortableCheck.Checked := FConfig.PortableMode;
+  FLogCheck.Checked := FConfig.LogEnabled;
 
   FVolumeCombo.Items.Clear;
   FVolumeCombo.Items.Add(FTranslator.Get('settings_volume_off'));
@@ -812,6 +891,20 @@ begin
   SetLabelEmoji(FNotifyCheckLabel, FTranslator.Get('settings_notifications'));
   SetLabelEmoji(FAutoCheckLabel, FTranslator.Get('settings_autostart'));
   SetLabelEmoji(FPortableCheckLabel, FTranslator.Get('settings_portable'));
+
+  SetLabelEmoji(FLogCheckLabel, FTranslator.Get('settings_logging'));
+  FLogCheckLabel.Canvas.Font.Assign(FLogCheckLabel.Font);
+  FLogFileLabel.Left :=
+    FLogCheckLabel.Left +
+    FLogCheckLabel.Canvas.TextWidth(FLogCheckLabel.Caption) + 18;
+  FLogFileLabel.Top := FLogCheckLabel.Top;
+  FLogCheck.Hint := FTranslator.Get('settings_logging_hint');
+  FLogCheck.ShowHint := True;
+  FLogCheckLabel.Hint := FLogCheck.Hint;
+  FLogCheckLabel.ShowHint := True;
+
+  FLogFileLabel.Hint := FTranslator.Get('settings_log_file_hint');
+  FLogFileLabel.ShowHint := True;
   FNoteLabel.Caption := FTranslator.Get('settings_apply_note');
   SetPanelEmoji(FOkButton, FTranslator.Get('btn_ok'));
   SetPanelEmoji(FCancelButton, FTranslator.Get('btn_cancel'));
@@ -837,6 +930,11 @@ begin
   FNotifyCheckLabel.Hint := FNotifyCheck.Hint;
   FNotifyCheckLabel.ShowHint := True;
 
+  FAutoCheck.Hint := FTranslator.Get('settings_autostart_hint');
+  FAutoCheck.ShowHint := True;
+  FAutoCheckLabel.Hint := FAutoCheck.Hint;
+  FAutoCheckLabel.ShowHint := True;
+
   FPortableCheck.Hint := FTranslator.Get('settings_portable_hint');
   FPortableCheck.ShowHint := True;
   FPortableCheckLabel.Hint := FPortableCheck.Hint;
@@ -848,6 +946,8 @@ begin
 end;
 
 procedure TFormSettings.OkClick(Sender: TObject);
+var
+  UserDeclined: Boolean;
 begin
   if FConfig = nil then
   begin
@@ -858,12 +958,16 @@ begin
   // Switch storage before saving the remaining settings.
   if FPortableCheck.Checked <> FConfig.PortableMode then
   begin
-    if not FConfig.SetPortableMode(FPortableCheck.Checked) then
+    if not FConfig.SetPortableMode(
+      FPortableCheck.Checked, UserDeclined) then
     begin
       FPortableCheck.Checked := FConfig.PortableMode;
-      MessageDlg(
-        FTranslator.Get('settings_portable_error'),
-        mtError, [mbOK], 0);
+
+      if not UserDeclined then
+        MessageDlg(
+          FTranslator.Get('settings_portable_error'),
+          mtError, [mbOK], 0);
+
       Exit;
     end;
   end;
@@ -876,6 +980,7 @@ begin
   FConfig.IpInfoToken := Trim(FTokenEdit.Text);
 
   FConfig.Notifications := FNotifyCheck.Checked;
+  FConfig.LogEnabled := FLogCheck.Checked;
   FConfig.Autostart := FAutoCheck.Checked;
   SetAutostart(FAutoCheck.Checked);
 
@@ -891,18 +996,27 @@ begin
   Close;
 end;
 
+procedure TFormSettings.UpdateTokenToggleIcon;
+var
+  EmojiGraphic: TGraphic;
+begin
+  if FTokenEdit.PasswordChar = #0 then
+    EmojiGraphic := GetEmojiIcon('1f441', 24)
+  else
+    EmojiGraphic := GetEmojiIcon('1f648', 20);
+
+  if EmojiGraphic <> nil then
+    FTokenToggle.Picture.Assign(EmojiGraphic);
+end;
+
 procedure TFormSettings.TokenToggleClick(Sender: TObject);
 begin
   if FTokenEdit.PasswordChar = #0 then
-  begin
-    FTokenEdit.PasswordChar := '*';
-    FTokenToggle.Caption := '▼──▼';
-  end
+    FTokenEdit.PasswordChar := '*'
   else
-  begin
     FTokenEdit.PasswordChar := #0;
-    FTokenToggle.Caption := '▲──▲';
-  end;
+
+  UpdateTokenToggleIcon;
 end;
 
 procedure TFormSettings.CancelClick(Sender: TObject);

@@ -5,7 +5,7 @@ unit Ridbowt.Config;
 interface
 
 uses
-  Classes, SysUtils, IniFiles, syncobjs;
+  Classes, SysUtils, IniFiles, syncobjs, Forms;
 
 type
   TAppConfig = class
@@ -42,7 +42,8 @@ type
     procedure LoadSettings;
     procedure SaveSettings;
     procedure SaveNetworkSettings;
-    function SetPortableMode(AEnabled: Boolean): Boolean;
+    function SetPortableMode(AEnabled: Boolean;
+      out AUserDeclined: Boolean): Boolean;
     // Geodata update time (thread-safe: written by the worker, read by the UI).
     function GetGeoUpdatedUnix: Int64;
     function GetGeoFingerprint: string;
@@ -54,6 +55,7 @@ type
 implementation
 
 uses
+  Controls, Dialogs, LCLIntf,
   Ridbowt.Constants, Ridbowt.Paths, Ridbowt.Logger;
 
 const
@@ -65,13 +67,18 @@ var
   SourceStream, DestStream: TFileStream;
   SourceBuffer, DestBuffer: array[0..8191] of Byte;
   BytesRead: Integer;
+  TempFile: string;
+  BackupFile: string;
 begin
   Result := False;
 
   if not FileExists(ASource) then
     Exit;
 
-  if FileExists(ADestination) then
+  TempFile := ADestination + '.tmp';
+  BackupFile := ADestination + '.replace';
+
+  if FileExists(TempFile) or FileExists(BackupFile) then
     Exit;
 
   SourceStream := nil;
@@ -82,19 +89,20 @@ begin
       if not ForceDirectories(ExtractFileDir(ADestination)) then
         Exit;
 
+      // Copy the source into a temporary file.
       SourceStream := TFileStream.Create(
         ASource, fmOpenRead or fmShareDenyWrite);
-
-      DestStream := TFileStream.Create(ADestination, fmCreate);
+      DestStream := TFileStream.Create(TempFile, fmCreate);
       DestStream.CopyFrom(SourceStream, 0);
 
       FreeAndNil(DestStream);
       FreeAndNil(SourceStream);
 
+      // Verify the temporary copy.
       SourceStream := TFileStream.Create(
         ASource, fmOpenRead or fmShareDenyWrite);
       DestStream := TFileStream.Create(
-        ADestination, fmOpenRead or fmShareDenyWrite);
+        TempFile, fmOpenRead or fmShareDenyWrite);
 
       if SourceStream.Size <> DestStream.Size then
         Exit;
@@ -113,6 +121,26 @@ begin
           Exit;
       end;
 
+      FreeAndNil(DestStream);
+      FreeAndNil(SourceStream);
+
+      // Preserve the existing destination until the new copy is verified.
+      if FileExists(ADestination) then
+      begin
+        if not RenameFile(ADestination, BackupFile) then
+          Exit;
+      end;
+
+      // Activate the verified copy.
+      if not RenameFile(TempFile, ADestination) then
+      begin
+        if FileExists(BackupFile) then
+          RenameFile(BackupFile, ADestination);
+        Exit;
+      end;
+
+      // Keep the previous destination until SetPortableMode
+      // completes its INI verification.
       Result := True;
     except
       Result := False;
@@ -121,8 +149,12 @@ begin
     FreeAndNil(SourceStream);
     FreeAndNil(DestStream);
 
-    if not Result then
-      SysUtils.DeleteFile(ADestination);
+    if FileExists(TempFile) then
+      SysUtils.DeleteFile(TempFile);
+
+    if not Result and FileExists(BackupFile) and
+       not FileExists(ADestination) then
+      RenameFile(BackupFile, ADestination);
   end;
 end;
 
@@ -347,7 +379,8 @@ begin
   end;
 end;
 
-function TAppConfig.SetPortableMode(AEnabled: Boolean): Boolean;
+function TAppConfig.SetPortableMode(AEnabled: Boolean;
+  out AUserDeclined: Boolean): Boolean;
 var
   SourceDir: string;
   DestDir: string;
@@ -356,8 +389,12 @@ var
   DestIni: string;
   NewIniFile: TIniFile;
   OldIniFile: TIniFile;
+  DialogResult: TModalResult;
+  LogPrepared: Boolean;
 begin
+  AUserDeclined := False;
   Result := False;
+  LogPrepared := False;
 
   if AEnabled = FPortableMode then
     Exit(True);
@@ -379,9 +416,36 @@ begin
   DestLog := IncludeTrailingPathDelimiter(DestDir) +
     'RidbowtTrayFlag.log';
 
-  // Do not activate an unrelated log file already in the destination.
-  if FileExists(DestLog) and not FileExists(SourceLog) then
-    Exit;
+  // Ask before overwriting existing destination files.
+  if FileExists(DestIni) or FileExists(DestLog) then
+  begin
+    DialogResult := MessageDlg(
+      'В целевой папке уже существуют настройки или журнал Ridbowt Tray Flag.' +
+      LineEnding + LineEnding +
+      'Полностью перезаписать существующие файлы текущими данными?',
+      mtConfirmation,
+      [mbYes, mbNo, mbCancel],
+      0
+    );
+
+    case DialogResult of
+      mrYes:
+        ; // Continue with replacement.
+
+      mrNo:
+        begin
+          AUserDeclined := True;
+          OpenDocument(DestDir);
+          Exit;
+        end;
+
+      mrCancel:
+        begin
+          AUserDeclined := True;
+          Exit;
+        end;
+    end;
+  end;
 
   FLock.Acquire;
   try
@@ -405,8 +469,13 @@ begin
           raise Exception.Create('Portable mode verification failed');
       except
         FreeAndNil(NewIniFile);
-        DeleteFile(DestIni);
-        DeleteFile(DestLog);
+
+        if FileExists(DestIni) then
+          SysUtils.DeleteFile(DestIni);
+
+        if FileExists(DestIni + '.replace') then
+          RenameFile(DestIni + '.replace', DestIni);
+
         raise;
       end;
 
@@ -414,11 +483,35 @@ begin
       if not LogMoveToPath(DestLog) then
       begin
         FreeAndNil(NewIniFile);
-        DeleteFile(DestIni);
+
+        if FileExists(DestIni) then
+          SysUtils.DeleteFile(DestIni);
+
+        if FileExists(DestIni + '.replace') then
+          RenameFile(DestIni + '.replace', DestIni);
+
         Exit;
       end;
 
-      // Switch the active INI file.
+      LogPrepared := True;
+
+      // Commit the log move before switching the active INI file.
+      if not LogCommitMove(DestLog) then
+      begin
+        FreeAndNil(NewIniFile);
+
+        if FileExists(DestIni) then
+          SysUtils.DeleteFile(DestIni);
+
+        if FileExists(DestIni + '.replace') then
+          RenameFile(DestIni + '.replace', DestIni);
+
+        LogRollbackMove(DestLog, SourceLog);
+        LogPrepared := False;
+        Exit;
+      end;
+
+      // The log move is committed. Switch the active INI file.
       OldIniFile := FIniFile;
       FIniFile := NewIniFile;
       NewIniFile := nil;
@@ -426,21 +519,43 @@ begin
       FIniPath := DestIni;
       FPortableMode := AEnabled;
 
+      LogPrepared := False;
+
       OldIniFile.Free;
 
-      // Remove old files only after both switches succeeded.
-      if FileExists(SourceLog) then
-        SysUtils.DeleteFile(SourceLog);
-
-      if FileExists(SourceDir + PathDelim + APP_FILE + '.ini') then
-        SysUtils.DeleteFile(SourceDir + PathDelim + APP_FILE + '.ini');
-
-      // Remove the old storage directory if it is now empty.
-      if AEnabled and DirectoryExists(SourceDir) then
-        RemoveDir(SourceDir);
-
+      // The storage switch is complete.
       Result := True;
+
+      // Remove the previous destination file on a best-effort basis.
+      try
+        if FileExists(DestIni + '.replace') then
+          SysUtils.DeleteFile(DestIni + '.replace');
+
+        if FileExists(DestLog + '.replace') then
+          SysUtils.DeleteFile(DestLog + '.replace');
+      except
+        // Cleanup failure must not invalidate the completed switch.
+      end;
+
+      // Clean up the old storage on a best-effort basis.
+      try
+        if FileExists(SourceLog) then
+          SysUtils.DeleteFile(SourceLog);
+
+        if FileExists(SourceDir + PathDelim + APP_FILE + '.ini') then
+          SysUtils.DeleteFile(
+            SourceDir + PathDelim + APP_FILE + '.ini');
+
+        // Remove the old storage directory if it is now empty.
+        if AEnabled and DirectoryExists(SourceDir) then
+          RemoveDir(SourceDir);
+      except
+        // Cleanup failure must not invalidate the completed switch.
+      end;
     except
+      if LogPrepared then
+        LogRollbackMove(DestLog, SourceLog);
+
       Result := False;
     end;
   finally

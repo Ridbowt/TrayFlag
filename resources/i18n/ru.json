@@ -29,7 +29,7 @@
   "about_project": "Проект",
   "about_services": "Сервисы проверки IP",
   "about_app_icon": "Иконка приложения",
-  "about_app_icon_credit": "Иконка создана Freepik для Flaticon",
+  "about_app_icon_credit": "Иконка создана Magnific для Flaticon",
   "about_flags": "Иконки флагов",
   "about_sounds": "Звуки (Universfield - Error 08, New notification 09)",
   "about_licenses": "Лицензии",
@@ -43,7 +43,7 @@
   "settings_idle_threshold": "⏳ Порог простоя, минуты",
   "settings_idle_interval": "⏱️ Интервал опроса в простое, минуты",
   "settings_token": "🔑 Токен ipinfo (необязательно)",
-  "settings_apply_note": "Изменения применяются сразу",
+  "settings_apply_note": "Изменения будут применены после нажатия OK.",
   "balloon_title": "Смена страны",
   "balloon_country_changed": "Теперь: {city}, {country}",
   "settings_sound": "🔊 Звук при смене страны",
@@ -71,9 +71,12 @@
   "about_hint_ipify": "Сервис ipify используется для получения вашего публичного IP-адреса.",
   "about_hint_ipinfo": "Сервис ipinfo предоставляет дополнительную информацию об IP-адресах и их геолокации.",
   "about_hint_geojs": "Резервный сервис для получения IP-адреса и данных геолокации.",
-  "about_hint_icon_credit": "Посетите Flaticon, чтобы посмотреть иконки от Freepik.",
+  "about_hint_icon_credit": "Посетите Flaticon, чтобы посмотреть иконки от Magnific.",
   "about_hint_flags": "Проект flag-icons, предоставляющий изображения флагов, используемые в приложении.",
   "about_hint_sounds": "Страница автора звуков на Pixabay.",
   "about_hint_inter_license": "Лицензия, регулирующая использование и распространение шрифта Inter.",
-  "about_hint_twemoji_license": "Лицензия на использование и распространение изображений эмодзи Twemoji."
+  "about_hint_twemoji_license": "Лицензия на использование и распространение изображений эмодзи Twemoji.",
+  "settings_logging": "📝 Вести журнал",
+  "settings_logging_hint": "Включает или отключает ведение журнала приложения.",
+  "settings_log_file_hint": "Открыть расположение файла журнала в Проводнике. Если файл существует, он будет выделен."
 }

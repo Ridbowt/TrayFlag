@@ -705,6 +705,9 @@ begin
   ShowSettings(FConfig, IncludeTrailingPathDelimiter(GetAppDirectory) + I18N_DIR,
     FTranslator);
 
+  // Apply logging toggle immediately, without restarting the application.
+  LoggerEnabled := FConfig.LogEnabled;
+
   // Sound globals are read at play time, so they apply without restart.
   case LowerCase(Trim(FConfig.VolumeLevel)) of
     '0':

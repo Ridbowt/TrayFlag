@@ -1,3 +1,3 @@
-VER: 2.0.0
-REL: Initial Lazarus release
-MES: Ridbowt Tray Flag is up to date.
+VER: 2.0.1
+REL: UI improvements, logging updates and safer Portable Mode switching.
+MES: Have a nice day!

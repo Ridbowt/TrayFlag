@@ -29,7 +29,7 @@
   "about_project": "Project",
   "about_services": "IP services",
   "about_app_icon": "Application icon",
-  "about_app_icon_credit": "Icon made by Freepik from Flaticon",
+  "about_app_icon_credit": "Icon made by Magnific from Flaticon",
   "about_flags": "Flag icons",
   "about_sounds": "Sounds (Universfield - Error 08, New notification 09)",
   "about_licenses": "Licenses",
@@ -43,7 +43,7 @@
   "settings_idle_threshold": "⏳ Idle threshold, minutes",
   "settings_idle_interval": "⏱️ Idle poll interval, minutes",
   "settings_token": "🔑 ipinfo token (optional)",
-  "settings_apply_note": "Changes apply immediately",
+  "settings_apply_note": "Changes will be applied after clicking OK.",
   "balloon_title": "Country changed",
   "balloon_country_changed": "Now: {city}, {country}",
   "settings_sound": "🔊 Play sound on country change",
@@ -71,9 +71,12 @@
   "about_hint_ipify": "Visit ipify, the service used to retrieve your public IP address.",
   "about_hint_ipinfo": "Visit ipinfo to learn more about IP addresses and their geolocation data.",
   "about_hint_geojs": "Visit GeoJS, the service used as a fallback for IP address and geolocation lookup.",
-  "about_hint_icon_credit": "Visit Flaticon to explore icons by Freepik.",
+  "about_hint_icon_credit": "Visit Flaticon to explore icons by Magnific.",
   "about_hint_flags": "Visit the flag-icons project, which provides the flag images used by this application.",
   "about_hint_sounds": "Visit the Pixabay profile of the sound contributor.",
   "about_hint_inter_license": "View the license governing the use and distribution of the Inter font.",
-  "about_hint_twemoji_license": "View the license governing the use and distribution of Twemoji emoji artwork."
+  "about_hint_twemoji_license": "View the license governing the use and distribution of Twemoji emoji artwork.",
+  "settings_logging": "📝 Enable logging",
+  "settings_logging_hint": "Enables or disables application logging.",
+  "settings_log_file_hint": "Open the log file location in Explorer. If the log file exists, it will be selected."
 }
