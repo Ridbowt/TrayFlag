@@ -83,8 +83,8 @@ function WinSetForegroundWindow(hWnd: PtrUInt): LongBool; stdcall;
 function WinEnableWindow(hWnd: PtrUInt; bEnable: LongBool): LongBool; stdcall;
   external 'user32.dll' name 'EnableWindow';
 
-// Один источник масштаба для всего меню: DPI экрана.
-// Тот же, по которому масштабируются шрифт и иконки.
+// One scale source for the entire menu: the screen DPI.
+// This is the same scale used for the font and icons.
 function ScaleDpi(AValue: Integer): Integer;
 begin
   Result := (AValue * Screen.PixelsPerInch + 48) div 96;
@@ -234,7 +234,7 @@ begin
   if FItems[Index].IsSeparator then
     Result.Bottom := Y + FSeparatorHeight;
     
-  // Защита от выхода за нижнюю границу (с учетом отступа)
+  // Prevent extending past the lower boundary (allowing for padding)
   if Result.Bottom > ClientHeight - ScaleDpi(6) then
     Result.Bottom := ClientHeight - ScaleDpi(6);
 end;
@@ -360,13 +360,16 @@ begin
     else
       BgColor := THEME_BG_COLOR;
 
-    // Отступы уже математически учтены в GetItemRect, поэтому 
-    // просто заливаем фон строго в пределах ItemRect.
     Canvas.Brush.Color := BgColor;
     Canvas.FillRect(ItemRect);
 
     if FItems[I].Enabled then
-      TextColor := THEME_TEXT_COLOR
+    begin
+      if I <= 2 then
+        TextColor := THEME_LINK_COLOR
+      else
+        TextColor := THEME_TEXT_COLOR;
+    end
     else
       TextColor := THEME_DISABLED_TEXT;
 
@@ -391,7 +394,7 @@ begin
       Inc(TextRect.Left, EmojiImg.Width + 6);
     end
     else
-      ItemText := FItems[I].Caption;   // иконки нет: рисуем как раньше
+      ItemText := FItems[I].Caption;
 
     Canvas.TextRect(
       TextRect,
@@ -401,13 +404,11 @@ begin
     );
   end;
 
-  // 1. Clear the outermost pixel using the background color.
   Canvas.Brush.Color := THEME_BG_COLOR;
   Canvas.FrameRect(Rect(0, 0, ClientWidth, ClientHeight));
 
-  // 2. Draw a subtle one-pixel border inside the outer edge.
   Canvas.Brush.Style := bsClear;
-  Canvas.Pen.Color := $00505050;
+  Canvas.Pen.Color := THEME_BORDER_COLOR;
   Canvas.Pen.Width := 1;
   Canvas.Rectangle(1, 1, ClientWidth - 1, ClientHeight - 1);
 
@@ -417,7 +418,7 @@ end;
 procedure TFormTrayMenu.FormMouseDown(Sender: TObject; Button: TMouseButton;
   Shift: TShiftState; X, Y: Integer);
 begin
-  // Только запоминаем, на каком пункте нажали. Действие будет по отпусканию.
+  // Only remember which item was pressed. The action will run on release.
   FPressedIndex := -1;
 
   if Button = mbLeft then
@@ -431,8 +432,8 @@ var
   Handler: TNotifyEvent;
   ValueStart: Integer;
 begin
-  // Правая кнопка закрывает меню тоже по отпусканию, иначе отпускание
-  // уйдёт в окно под меню (например, в чужую иконку трея)
+  // The right button closes the menu on release too; otherwise the release
+  // would reach the window beneath the menu (for example, another tray icon)
   if Button = mbRight then
   begin
     FPressedIndex := -1;
@@ -445,7 +446,7 @@ begin
 
   Index := GetItemAtPos(X, Y);
 
-  // Срабатываем только если отпустили над тем же пунктом, где нажали
+  // Execute only if released over the same item where it was pressed
   if (Index < 0) or (Index <> FPressedIndex) then
   begin
     FPressedIndex := -1;
@@ -472,8 +473,8 @@ begin
   end;
 
   Handler := FItems[Index].OnClick;
-  Hide;                       // сначала скрываем меню
-  if Assigned(Handler) then   // потом выполняем действие (Exit, Settings и т.д.)
+  Hide;                       // hide the menu first
+  if Assigned(Handler) then   // then execute the action (Exit, Settings, etc.)
     Handler(Self);
 end;
 
@@ -495,8 +496,8 @@ procedure TFormTrayMenu.FormHide(Sender: TObject);
 begin
   FCloseTimer.Enabled := False;
 
-  // «Поверх всех» нужно только пока меню видно. Сбрасываем, иначе окна,
-  // открытые из меню (Настройки, О программе), остаются поверх всех.
+  // "Always on top" is needed only while the menu is visible. Reset it,
+  // otherwise windows opened from the menu (Settings, About) stay on top.
   WinSetWindowPos(Handle, High(PtrUInt) - 1, 0, 0, 0, 0, $0013);
 end;
 
@@ -510,7 +511,7 @@ begin
     Exit;
   end;
 
-  // Любая кнопка мыши нажата вне меню (рабочий стол, окно, панель задач)
+  // A mouse button is pressed outside the menu (desktop, window, taskbar)
   if ((GetAsyncKeyState(VK_LBUTTON) and $8000) <> 0) or
      ((GetAsyncKeyState(VK_RBUTTON) and $8000) <> 0) or
      ((GetAsyncKeyState(VK_MBUTTON) and $8000) <> 0) then
@@ -526,9 +527,9 @@ end;
 
 procedure TFormTrayMenu.FormDeactivate(Sender: TObject);
 begin
-  // Пока открыто модальное окно (Настройки / О программе), LCL сразу
-  // возвращает ему фокус, и меню закрывалось бы тут же. В этом случае меню
-  // закрывается по клику снаружи (таймер).
+  // While a modal window (Settings / About) is open, LCL immediately
+  // returns focus to it, which would close the menu immediately. In this case,
+  // the menu closes on an outside click (timer).
   if Application.ModalLevel > 0 then
     Exit;
 
@@ -550,8 +551,8 @@ var
   WA: TRect;
   I, TextW, NewW: Integer;
 begin
-  // Клик по иконке трея при открытом меню: оно уже закрылось по клику снаружи,
-  // повторно открывать его по отпусканию кнопки не нужно
+  // Click on the tray icon while the menu is open: it already closed on an outside click,
+  // so it does not need to be reopened on button release
   // if (FOutsideHideTick <> 0) and (GetTickCount64 - FOutsideHideTick < 400) then
   // begin
   //  FOutsideHideTick := 0;
@@ -561,17 +562,17 @@ begin
   FHoverIndex := -1;
   FPressedIndex := -1;
 
-  // Если открыто модальное окно (Настройки / О программе), Windows отключает
-  // остальные окна приложения. Включаем меню на уровне Windows.
+  // If a modal window (Settings / About) is open, Windows disables
+  // the other application windows. Enable the menu at the Windows level.
   WinEnableWindow(Handle, True);
 
-  // Гарантированно сбрасываем состояние перед показом
+  // Safely reset the state before showing
   Hide;
 
-  // Рабочая область монитора, где находится курсор (без панели задач)
+  // The cursor monitor's work area (excluding the taskbar)
   WA := Screen.MonitorFromPoint(Point(X, Y)).WorkareaRect;
 
-  // Подгоняем ширину под самый длинный пункт (шрифт как в FormPaint)
+  // Adjust width to fit the longest item (font as in FormPaint)
   Canvas.Font.Name := 'Inter 18pt Medium';
   Canvas.Font.Size := 10;
   NewW := 0;
@@ -583,7 +584,7 @@ begin
         NewW := TextW;
     end;
 
-  // + отступы пункта (2*8) + боковые отступы меню (2*8) + небольшой запас
+  // + item padding (2*8) + menu side padding (2*8) + a small margin
   NewW := NewW + 2 * FItemPadding + 16 + 8;
 
   if NewW < 240 then NewW := 240;
@@ -592,20 +593,20 @@ begin
 
   ClientWidth := NewW;
 
-  // 1. По умолчанию: левый верхний угол меню в точке курсора
+  // 1. By default: the menu's upper-left corner at the cursor point
   Left := X;
   Top := Y;
 
-  // 2. Справа не хватает места: сдвигаем влево
+  // 2. Not enough room on the right: move left
   if Left + Width > WA.Right then
     Left := WA.Right - Width;
 
-  // 3. Снизу не хватает места: открываем над курсором
-  //    (нижний край меню в точке курсора)
+  // 3. Not enough room below: open above the cursor
+  //    (the menu's lower edge at the cursor point)
   if Top + Height > WA.Bottom then
     Top := Y - Height;
 
-  // 4. Меню может перекрывать панель задач, но не выходит за границы монитора
+  // 4. The menu may overlap the taskbar but remains within the monitor bounds
   if Left < WA.Left then
     Left := WA.Left;
 
@@ -615,8 +616,8 @@ begin
   Show;
   BringToFront;
 
-  // Поверх всех окон, в том числе над панелью задач, и с фокусом: так меню
-  // не прячется за панелью и за окнами других программ.
+  // Above all windows, including the taskbar, and focused: this prevents the menu
+  // from hiding behind the taskbar or windows of other applications.
   WinSetWindowPos(Handle, High(PtrUInt), 0, 0, 0, 0, $0043);
   WinSetForegroundWindow(Handle);
   if CanFocus then

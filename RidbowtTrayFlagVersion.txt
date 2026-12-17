@@ -1,3 +1,3 @@
-VER: 2.0.1
-REL: UI improvements, logging updates and safer Portable Mode switching.
-MES: Have a nice day!
+VER: 2.0.2
+REL: UI improvements, notification updates, localization fixes and a new Obsidian Blue theme.
+MES: ⭐⭐☆☆☆ v2.0.2 — Optional update.

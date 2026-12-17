@@ -50,7 +50,7 @@ begin
   inherited Destroy;
 end;
 
-// ВАЖНО: в сигнатуре — Graphics.TBitmap, иначе Windows.BITMAP перекроет имя
+// IMPORTANT: use Graphics.TBitmap in the signature, otherwise Windows.BITMAP will mask the name
 function TFlagCache.GetFlag(const ACode: string; ASize: Integer): Graphics.TBitmap;
 var
   Key: string;
@@ -63,7 +63,7 @@ var
   SrcW, SrcH: Integer;
   NewW, NewH, OffX, OffY: Integer;
 begin
-  // Проверка кеша
+  // Check the cache
   Key := UpperCase(ACode) + '_' + IntToStr(ASize);
   Index := FCache.IndexOf(Key);
 
@@ -73,7 +73,7 @@ begin
     Exit;
   end;
 
-  // Загрузка флага
+  // Load the flag
   SourcePicture := TPicture.Create;
   try
     Path := FBaseDir + LowerCase(ACode) + '.png';
@@ -99,7 +99,7 @@ begin
     if (SrcW <= 0) or (SrcH <= 0) then
       raise Exception.CreateFmt('Invalid flag image size for "%s"', [ACode]);
 
-    // Создаём целевой битмап и заливаем фон «прозрачным» цветом
+    // Create the target bitmap and fill the background with the "transparent" color
     Result := Graphics.TBitmap.Create;
     Result.SetSize(ASize, ASize);
     Result.Canvas.Brush.Color := clFuchsia;
@@ -107,7 +107,7 @@ begin
     Result.Transparent := True;
     Result.TransparentColor := clFuchsia;
 
-    // Масштабирование с сохранением пропорций
+    // Scale while preserving proportions
     if SrcW >= SrcH then
       Scale := ASize / SrcW
     else
@@ -129,7 +129,7 @@ begin
     SourcePicture.Free;
   end;
 
-  // Добавляем в кеш
+  // Add to the cache
   FCache.AddObject(Key, Result);
 end;
 

@@ -9,7 +9,7 @@ Check your external IP address at a glance, see its approximate location, identi
 ## 🌍 Features
 
 - **Country Flag Indicator** — see your current country flag in the Windows system tray.
-- **Public IP Checker** — quickly check your current public IPv4 or IPv6 address.
+- **Public IP Checker** — quickly check your current public IP address.
 - **IP Geolocation** — view your country, city, and network provider.
 - **Cloudflare WARP Detection.** The application detects an active Cloudflare WARP connection and displays an additional indicator.
 - **Automatic IP Checks** — periodically checks your public IP and refreshes location information.
@@ -83,7 +83,7 @@ Ridbowt Tray Flag offers a few simple options to customize its behavior:
 | Setting | Description |
 |---|---|
 | Language | Choose English or Russian |
-| Update Interval | Set how often your IP is checked (5–600 seconds) |
+| Update Interval | Set how often your IP is checked (0 = off, 5–600 seconds) |
 | Idle Threshold | Set the inactivity period before reducing check frequency (0–120 minutes) |
 | IPinfo Token | Enter your optional API token |
 | Sound Volume | Off, Low, Medium, or High |
@@ -95,9 +95,12 @@ Changes are saved when you click **OK**.
 
 ## 🖼️ Screenshots
 
+| | Tray Tooltip | |
+|:---:|:---:|:---:|
+| | ![Tray Tooltip](screenshots/en/00_RidbowtTrayFlag-tray-EN.png) | |
 | Menu | Settings | About |
 |:---:|:---:|:---:|
-| ![Menu](screenshots/01_RidbowtTrayFlag-menu-EN.png) | ![Settings](screenshots/02_RidbowtTrayFlag-settings-EN.png) | ![About](screenshots/03_RidbowtTrayFlag-about-EN.png) |
+| ![Menu](screenshots/en/01_RidbowtTrayFlag-menu-EN.png) | ![Settings](screenshots/en/02_RidbowtTrayFlag-settings-EN.png) | ![About](screenshots/en/03_RidbowtTrayFlag-about-EN.png) |
 
 ## 🛠️ Building from Source
 

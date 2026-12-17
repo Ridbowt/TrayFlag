@@ -27,7 +27,7 @@ type
     Autostart: Boolean;
     Notifications: Boolean;
     Sound: Boolean;
-    UpdateInterval: Integer;   // seconds, 5-600, default 15
+    UpdateInterval: Integer;   // seconds, 0 = off, 5-600, default 15
     IdleThresholdMins: Integer; // 0 = disabled
     IdleIntervalMins: Integer;
     LogEnabled: Boolean;
@@ -43,7 +43,9 @@ type
     procedure SaveSettings;
     procedure SaveNetworkSettings;
     function SetPortableMode(AEnabled: Boolean;
-      out AUserDeclined: Boolean): Boolean;
+      out AUserDeclined: Boolean;
+      const ADialogTitle, ADialogMessage, AYesText, ANoText,
+      ACancelText: string): Boolean;
     // Geodata update time (thread-safe: written by the worker, read by the UI).
     function GetGeoUpdatedUnix: Int64;
     function GetGeoFingerprint: string;
@@ -55,7 +57,7 @@ type
 implementation
 
 uses
-  Controls, Dialogs, LCLIntf,
+  Controls, Dialogs, StdCtrls, LCLIntf,
   Ridbowt.Constants, Ridbowt.Paths, Ridbowt.Logger;
 
 const
@@ -259,8 +261,10 @@ begin
   Sound := FIniFile.ReadBool('main', 'sound', True);
 
   UpdateInterval := FIniFile.ReadInteger('intervals', 'active', 15);
-  // Clamp to valid range 5-600
-  if UpdateInterval < 5 then UpdateInterval := 5;
+  // Clamp to valid range: 0 (off) or 5-600 seconds.
+  if (UpdateInterval > 0) and (UpdateInterval < 5) then
+    UpdateInterval := 5;
+  if UpdateInterval < 0 then UpdateInterval := 0;
   if UpdateInterval > 600 then UpdateInterval := 600;
 
   IdleThresholdMins := FIniFile.ReadInteger('idle', 'threshold_mins', 30);
@@ -365,9 +369,9 @@ begin
     FIniFile.WriteInteger('idle', 'threshold_mins', IdleThresholdMins);
     FIniFile.WriteInteger('idle', 'interval_mins', IdleIntervalMins);
 
-    // SaveNetworkSettings уже содержит свою блокировку, но повторный Acquire
-    // для той же секции в одном потоке безопасен (reentrant в Windows).
-    // Чтобы избежать лишних блокировок, дублируем запись [Network] здесь:
+    // SaveNetworkSettings already contains its own lock, but a repeated Acquire
+    // for the same section in one thread is safe (reentrant in Windows).
+    // To avoid extra locking, duplicate the [Network] write here:
     FIniFile.WriteString('Network', 'IpInfoToken', IpInfoToken);
     FIniFile.WriteInteger('Network', 'IpInfoCooldownSec', IpInfoCooldownSec);
     FIniFile.WriteString('Network', 'IpInfoCooldownUntil', IntToStr(IpInfoCooldownUntil));
@@ -380,7 +384,9 @@ begin
 end;
 
 function TAppConfig.SetPortableMode(AEnabled: Boolean;
-  out AUserDeclined: Boolean): Boolean;
+  out AUserDeclined: Boolean;
+  const ADialogTitle, ADialogMessage, AYesText, ANoText,
+  ACancelText: string): Boolean;
 var
   SourceDir: string;
   DestDir: string;
@@ -390,6 +396,7 @@ var
   NewIniFile: TIniFile;
   OldIniFile: TIniFile;
   DialogResult: TModalResult;
+  I: Integer;
   LogPrepared: Boolean;
 begin
   AUserDeclined := False;
@@ -419,14 +426,26 @@ begin
   // Ask before overwriting existing destination files.
   if FileExists(DestIni) or FileExists(DestLog) then
   begin
-    DialogResult := MessageDlg(
-      'В целевой папке уже существуют настройки или журнал Ridbowt Tray Flag.' +
-      LineEnding + LineEnding +
-      'Полностью перезаписать существующие файлы текущими данными?',
+    with CreateMessageDialog(
+      ADialogMessage,
       mtConfirmation,
-      [mbYes, mbNo, mbCancel],
-      0
-    );
+      [mbYes, mbNo, mbCancel]
+    ) do
+    try
+      Caption := ADialogTitle;
+
+      for I := 0 to ComponentCount - 1 do
+        if Components[I] is TButton then
+          case TButton(Components[I]).ModalResult of
+            mrYes: TButton(Components[I]).Caption := AYesText;
+            mrNo: TButton(Components[I]).Caption := ANoText;
+            mrCancel: TButton(Components[I]).Caption := ACancelText;
+          end;
+
+      DialogResult := ShowModal;
+    finally
+      Free;
+    end;
 
     case DialogResult of
       mrYes:

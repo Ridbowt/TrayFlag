@@ -358,14 +358,14 @@ end;
 procedure TTrayController.PollTimerEvent(Sender: TObject);
 var
   Data: TIpGeoData;
-  Forced: Boolean;
+  Reason: TIpUpdateReason;
   WasInNetworkError: Boolean;
   PreviousCountry: string;
 begin
   if FWorker = nil then
     Exit;
 
-  if FWorker.TakePending(Data, Forced) then
+  if FWorker.TakePending(Data, Reason) then
   begin
     WasInNetworkError := FCurrentGeo.State in
       [nsGeoUnavailable, nsServicesDown, nsOffline];
@@ -377,7 +377,7 @@ begin
     // Successful manual update: notify even if geodata did not change.
     // Do not duplicate the country-change notification.
     // Do not play this notification when recovering from a network error.
-    if Forced and (Data.ErrorMsg = '') and
+    if (Reason = iurManualForced) and (Data.ErrorMsg = '') and
       (not WasInNetworkError) and (FLastCountry = PreviousCountry) then
     begin
       PlaySoundEvent(stNotification);
@@ -489,6 +489,9 @@ procedure TTrayController.BuildTooltip;
 var
   Lines: TStringList;
   Updated: Int64;
+  UpdatedDate: TDateTime;
+  MonthNumber: Word;
+  MonthName, MonthKey, TimeText: string;
 
   procedure Add(const S: string);
   begin
@@ -546,15 +549,20 @@ begin
     if (FCurrentGeo.Isp <> '') and (FCurrentGeo.Isp <> 'N/A') then
       Add(FCurrentGeo.Isp);
 
-    // When these geodata were obtained (not when the IP was last checked).
-    // Shown only for real geodata (Source is empty for placeholders) and only
-    // if a time was saved - no made-up time. Added directly, not through Add:
-    // Trunc16 counts bytes and would cut the UTF-8 text.
+    // Use the selected application language for the month name.
     Updated := FConfig.GetGeoUpdatedUnix;
     if (FCurrentGeo.Source <> '') and (Updated > 0) then
-      Lines.Add(FTranslator.Get('tooltip_updated', ['time',
-        FormatDateTime('hh:nn:ss',
-          UniversalTimeToLocal(UnixToDateTime(Updated)))]));
+    begin
+      UpdatedDate := UniversalTimeToLocal(UnixToDateTime(Updated));
+      MonthNumber := MonthOf(UpdatedDate);
+      MonthKey := 'month_' + Format('%.2d', [MonthNumber]);
+      MonthName := FTranslator.Get(MonthKey);
+
+      TimeText := FormatDateTime('dd', UpdatedDate) + ' ' +
+        MonthName + ' ' + FormatDateTime('hh:nn:ss', UpdatedDate);
+
+      Lines.Add(FTranslator.Get('tooltip_updated', ['time', TimeText]));
+    end;
 
     FTrayIcon.Hint := Lines.Text;
   finally

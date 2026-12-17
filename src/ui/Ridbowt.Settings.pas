@@ -15,6 +15,7 @@ type
     FIntervalLabel: TLabel;
     FIdleThresholdLabel: TLabel;
     FTokenLabel: TLabel;
+    FTokenLinkLabel: TLabel;
     FVolumeLabel: TLabel;
     FNoteLabel: TLabel;
     FLangCombo: TComboBox;
@@ -42,6 +43,8 @@ type
     FLangValue: TLabel;
     FVolumeValue: TLabel;
     FPopupForm: TPanel;
+    FPopupTimer: TTimer;
+    FPopupDisplay: TControl;
     FPopupList: TListBox;
     FPopupTarget: TComboBox;
     FHotIndex: Integer;
@@ -57,12 +60,14 @@ type
     procedure PopupItemClick(Sender: TObject);
     procedure PopupDeactivate(Sender: TObject);
     procedure ClosePopup;
+    procedure PopupTimerTick(Sender: TObject);
     procedure NumericEditChange(Sender: TObject);
     procedure NumericEditExit(Sender: TObject);
     procedure NumericArrowClick(Sender: TObject);
     procedure CheckLabelClick(Sender: TObject);
     procedure OkClick(Sender: TObject);
     procedure LogFileClick(Sender: TObject);
+    procedure TokenLinkClick(Sender: TObject);
     procedure CancelClick(Sender: TObject);
     procedure TokenToggleClick(Sender: TObject);
     procedure UpdateTokenToggleIcon;
@@ -78,13 +83,16 @@ procedure ShowSettings(AConfig: TAppConfig; const AI18nDir: string;
 implementation
 
 uses
-  Dialogs, Ridbowt.Themes, Ridbowt.DarkControls, Ridbowt.Emoji,
-  Ridbowt.Resources, Ridbowt.Paths;
+  LCLIntf, Dialogs, Ridbowt.Themes, Ridbowt.DarkControls, Ridbowt.Emoji,
+  Ridbowt.Resources, Ridbowt.Paths, Ridbowt.Constants;
 
 // SetForegroundWindow объявлена напрямую: модуль Windows здесь не нужен,
 // он переопределяет TRect и Point и ломает заголовки методов ниже.
 function WinSetForegroundWindow(hWnd: PtrUInt): LongBool; stdcall;
   external 'user32.dll' name 'SetForegroundWindow';
+
+function WinGetAsyncKeyState(vKey: LongInt): SmallInt; stdcall;
+  external 'user32.dll' name 'GetAsyncKeyState';
 
 function WinGetWindowLongPtr(hWnd: PtrUInt;
   nIndex: LongInt): PtrInt; stdcall;
@@ -245,7 +253,7 @@ begin
 
   Inc(Y, 32);
 
-  FIntervalLabel := Lbl('Update interval, seconds (5-600)');
+  FIntervalLabel := Lbl('Update interval, seconds (0 = off, 5-600)');
   IntervalFrame := TPanel.Create(Self);
   IntervalFrame.Parent := Self;
   IntervalFrame.BevelOuter := bvNone;
@@ -301,7 +309,7 @@ begin
   FIntervalSpin := TSpinEdit.Create(Self);
   FIntervalSpin.Parent := Self;
   FIntervalSpin.Visible := False;
-  FIntervalSpin.MinValue := 5;
+  FIntervalSpin.MinValue := 0;
   FIntervalSpin.MaxValue := 600;
 
   Inc(Y, 32);
@@ -367,7 +375,18 @@ begin
 
   Inc(Y, 32);
 
-  FTokenLabel := Lbl('ipinfo token (optional)');
+  FTokenLabel := Lbl('IPinfo token');
+
+  FTokenLinkLabel := TLabel.Create(Self);
+  FTokenLinkLabel.Parent := Self;
+  FTokenLinkLabel.ShowHint := True;
+  FTokenLinkLabel.Font.Name := 'Inter 18pt';
+  FTokenLinkLabel.Font.Size := 9;
+  FTokenLinkLabel.Font.Color := THEME_LINK_COLOR;
+  FTokenLinkLabel.Font.Style := [fsUnderline];
+  FTokenLinkLabel.Transparent := True;
+  FTokenLinkLabel.Cursor := crHandPoint;
+  FTokenLinkLabel.OnClick := @TokenLinkClick;
 
   TokenFrame := TPanel.Create(Self);
   TokenFrame.Parent := Self;
@@ -465,7 +484,7 @@ begin
   FLogFileLabel.Caption := 'RidbowtTrayFlag.log';
   FLogFileLabel.Font.Name := 'Inter 18pt';
   FLogFileLabel.Font.Size := 9;
-  FLogFileLabel.Font.Color := RGBToColor(90, 170, 230);
+  FLogFileLabel.Font.Color := THEME_LINK_COLOR;
   FLogFileLabel.Font.Style := [fsUnderline];
   FLogFileLabel.Transparent := True;
   FLogFileLabel.Cursor := crHandPoint;
@@ -478,10 +497,16 @@ begin
   FNoteLabel.Font.Color := THEME_DISABLED_TEXT;
 
   FOkButton := CreateDarkButton(Self, 'OK', @OkClick,
-    ClientWidth - 2 * 90 - 24, ClientHeight - 40, 90);
+    ClientWidth - 2 * 90 - 24, ClientHeight - 40, 90, BTN_OK_BG);
 
   FCancelButton := CreateDarkButton(Self, 'Cancel', @CancelClick,
-    ClientWidth - 90 - 16, ClientHeight - 40, 90, RGBToColor(96, 104, 115));
+    ClientWidth - 90 - 16, ClientHeight - 40, 90, BTN_CANCEL_BG);
+
+  // Watches mouse clicks while a dropdown list is open (see PopupTimerTick).
+  FPopupTimer := TTimer.Create(Self);
+  FPopupTimer.Enabled := False;
+  FPopupTimer.Interval := 30;
+  FPopupTimer.OnTimer := @PopupTimerTick;
 end;
 
 procedure TFormSettings.LogFileClick(Sender: TObject);
@@ -499,6 +524,10 @@ begin
     ExecuteProcess('explorer.exe', '"' + DataDir + '"');
 end;
 
+procedure TFormSettings.TokenLinkClick(Sender: TObject);
+begin
+  OpenURL(URL_IPINFO_DASHBOARD);
+end;
 
 procedure TFormSettings.ComboFieldClick(Sender: TObject);
 var
@@ -581,6 +610,9 @@ begin
   FPopupForm.Visible := True;
   FPopupForm.BringToFront;
   FPopupList.SetFocus;
+
+  FPopupDisplay := Display;
+  FPopupTimer.Enabled := True;
 end;
 
 procedure TFormSettings.PopupDrawItem(Control: TWinControl;
@@ -648,11 +680,54 @@ end;
 // field in tab order (update interval) and selects its text.
 procedure TFormSettings.ClosePopup;
 begin
-  if FOkButton.CanFocus then
+  FPopupTimer.Enabled := False;
+
+  // Move focus to OK only if the list itself still has it. If the user
+  // clicked another field, that field already has focus and must keep it.
+  if (FPopupList <> nil) and (ActiveControl = FPopupList) and
+     FOkButton.CanFocus then
     ActiveControl := FOkButton;
 
   if FPopupForm <> nil then
     FPopupForm.Visible := False;
+end;
+
+// While a list is open: a left click outside the list and outside the field
+// that opened it closes the list. A click on that field is left to
+// ComboFieldClick, so it can still toggle the list.
+procedure TFormSettings.PopupTimerTick(Sender: TObject);
+var
+  P, Org: TPoint;
+  R: TRect;
+begin
+  if (FPopupForm = nil) or (not FPopupForm.Visible) then
+  begin
+    FPopupTimer.Enabled := False;
+    Exit;
+  end;
+
+  if (WinGetAsyncKeyState(VK_LBUTTON) and $8000) = 0 then
+    Exit;
+
+  P := Mouse.CursorPos;
+
+  Org := FPopupForm.ClientToScreen(Types.Point(0, 0));
+  R := Types.Rect(Org.X, Org.Y, Org.X + FPopupForm.Width,
+    Org.Y + FPopupForm.Height);
+  if Types.PtInRect(R, P) then
+    Exit;
+
+  if FPopupDisplay <> nil then
+  begin
+    Org := FPopupDisplay.ClientToScreen(Types.Point(0, 0));
+    R := Types.Rect(Org.X, Org.Y, Org.X + FPopupDisplay.Width,
+      Org.Y + FPopupDisplay.Height);
+    if Types.PtInRect(R, P) then
+      Exit;
+  end;
+
+  ClosePopup;
+  FPopupTarget := nil;
 end;
 
 procedure TFormSettings.PopupItemClick(Sender: TObject);
@@ -680,6 +755,7 @@ begin
     FPopupForm.Hide;
 end;
 
+
 procedure TFormSettings.NumericEditChange(Sender: TObject);
 var
   SpinControl: TSpinEdit;
@@ -693,10 +769,19 @@ begin
   end;
 
   if (SpinControl <> nil) and
-     TryStrToInt(TEdit(Sender).Text, Number) and
-     (Number >= SpinControl.MinValue) and
-     (Number <= SpinControl.MaxValue) then
+     TryStrToInt(TEdit(Sender).Text, Number) then
+  begin
+    if Number < SpinControl.MinValue then
+      Number := SpinControl.MinValue;
+
+    if Number > SpinControl.MaxValue then
+      Number := SpinControl.MaxValue;
+
+    if (TEdit(Sender).Tag = 1) and (Number > 0) and (Number < 5) then
+      Number := 5;
+
     SpinControl.Value := Number;
+  end;
 end;
 
 procedure TFormSettings.NumericEditExit(Sender: TObject);
@@ -724,6 +809,10 @@ begin
 
   if Number > SpinControl.MaxValue then
     Number := SpinControl.MaxValue;
+
+  // The update interval allows only 0 (off) or 5-600 seconds.
+  if (EditControl.Tag = 1) and (Number > 0) and (Number < 5) then
+    Number := 5;
 
   SpinControl.Value := Number;
   EditControl.Text := IntToStr(Number);
@@ -760,11 +849,26 @@ begin
 
   case ArrowTag mod 10 of
     1:
-      if SpinControl.Value < SpinControl.MaxValue then
-        SpinControl.Value := SpinControl.Value + 1;
+      begin
+        if SpinControl.Value < SpinControl.MaxValue then
+        begin
+          if (EditControl.Tag = 1) and (SpinControl.Value = 0) then
+            SpinControl.Value := 5
+          else
+            SpinControl.Value := SpinControl.Value + 1;
+        end;
+      end;
+
     2:
-      if SpinControl.Value > SpinControl.MinValue then
-        SpinControl.Value := SpinControl.Value - 1;
+      begin
+        if SpinControl.Value > SpinControl.MinValue then
+        begin
+          if (EditControl.Tag = 1) and (SpinControl.Value <= 5) then
+            SpinControl.Value := 0
+          else
+            SpinControl.Value := SpinControl.Value - 1;
+        end;
+      end;
   else
     Exit;
   end;
@@ -887,6 +991,15 @@ begin
   SetLabelEmoji(FIntervalLabel, FTranslator.Get('settings_interval'));
   SetLabelEmoji(FIdleThresholdLabel, FTranslator.Get('settings_idle_threshold'));
   SetLabelEmoji(FTokenLabel, FTranslator.Get('settings_token'));
+
+  FTokenLinkLabel.Caption := FTranslator.Get('settings_token_link');
+  FTokenLinkLabel.Hint := FTranslator.Get('settings_token_link_hint');
+
+  FTokenLabel.Canvas.Font.Assign(FTokenLabel.Font);
+  FTokenLinkLabel.Left :=
+    FTokenLabel.Left + FTokenLabel.Canvas.TextWidth(FTokenLabel.Caption) + 10;
+  FTokenLinkLabel.Top := FTokenLabel.Top;
+
   SetLabelEmoji(FVolumeLabel, FTranslator.Get('settings_volume'));
   SetLabelEmoji(FNotifyCheckLabel, FTranslator.Get('settings_notifications'));
   SetLabelEmoji(FAutoCheckLabel, FTranslator.Get('settings_autostart'));
@@ -959,7 +1072,13 @@ begin
   if FPortableCheck.Checked <> FConfig.PortableMode then
   begin
     if not FConfig.SetPortableMode(
-      FPortableCheck.Checked, UserDeclined) then
+      FPortableCheck.Checked,
+      UserDeclined,
+      FTranslator.Get('settings_portable_overwrite_title'),
+      FTranslator.Get('settings_portable_overwrite_message'),
+      FTranslator.Get('settings_portable_overwrite_yes'),
+      FTranslator.Get('settings_portable_overwrite_no'),
+      FTranslator.Get('settings_portable_overwrite_cancel')) then
     begin
       FPortableCheck.Checked := FConfig.PortableMode;
 
@@ -975,6 +1094,10 @@ begin
   if FLangCombo.ItemIndex >= 0 then
     FConfig.Language := FLangCombo.Items[FLangCombo.ItemIndex];
 
+  if (FIntervalSpin.Value > 0) and (FIntervalSpin.Value < 5) then
+    FIntervalSpin.Value := 5;
+
+  FIntervalValue.Text := IntToStr(FIntervalSpin.Value);
   FConfig.UpdateInterval := FIntervalSpin.Value;
   FConfig.IdleThresholdMins := FIdleThresholdSpin.Value;
   FConfig.IpInfoToken := Trim(FTokenEdit.Text);

@@ -14,7 +14,6 @@ type
     FLogo: TImage;
     FTitleLabel: TLabel;
     FVersionLabel: TLabel;
-    FInstalledVersionLabel: TLabel;
     FLatestVersionLabel: TLabel;
     FCheckUpdatesLabel: TLabel;
     FMessageLabel: TLabel;
@@ -67,7 +66,7 @@ uses
   LCLIntf, Math, Ridbowt.Themes, Ridbowt.Constants,
   Ridbowt.DarkControls, Ridbowt.Emoji, Ridbowt.Resources;
 
-// SetForegroundWindow объявлена напрямую: модуль Windows здесь не нужен.
+// SetForegroundWindow is declared directly: the Windows module is not needed.
 function WinSetForegroundWindow(hWnd: PtrUInt): LongBool; stdcall;
   external 'user32.dll' name 'SetForegroundWindow';
 
@@ -78,7 +77,7 @@ procedure ShowAbout(ATranslator: TTranslator);
 var
   F: TFormAbout;
 begin
-  // Окно уже открыто: показываем его, а не создаём второе
+  // The window is already open: show it instead of creating a second one
   if GAboutForm <> nil then
   begin
     if GAboutForm.WindowState = wsMinimized then
@@ -171,7 +170,7 @@ constructor TFormAbout.CreateNew(AOwner: TComponent; Num: Integer);
 var
   LogoStream: TStream;
 
-  // Ссылка: голубая, подчёркнутая, по клику открывает URL (по Tag)
+  // Link: themed, underlined, and opens the URL on click (by Tag)
   function MakeLink(const ACaption: string; ATop, ATag: Integer): TLabel;
   begin
     Result := TLabel.Create(Self);
@@ -179,7 +178,7 @@ var
     Result.Caption := ACaption;
     Result.Font.Name := 'Inter 18pt';
     Result.Font.Size := 10;
-    Result.Font.Color := clSkyBlue;
+    Result.Font.Color := THEME_LINK_COLOR;
     Result.Font.Underline := True;
     Result.Cursor := crHandPoint;
     Result.Left := 16;
@@ -188,7 +187,7 @@ var
     Result.OnClick := @LinkClick;
   end;
 
-  // Серая подпись над группой ссылок
+  // Gray caption above the link group
   function MakeCaption(const ACaption: string; ATop: Integer): TLabel;
   begin
     Result := TLabel.Create(Self);
@@ -201,7 +200,7 @@ var
     Result.Top := ATop;
   end;
 
-  // Тонкая линия между разделами: 1 px, цвет как у разделителей меню
+  // Thin line between sections: 1 px, using the menu separator color
   procedure AddLine(ATop: Integer);
   var
     Line: TPanel;
@@ -224,9 +223,9 @@ begin
   Caption := 'About Ridbowt Tray Flag';
   Color := THEME_BG_COLOR;
   ClientWidth := 460;
-  ClientHeight := 508;
+  ClientHeight := 488;
 
-  // Логотип слева сверху (resources\icons\about_logo.png рядом с .exe)
+  // Logo at the upper left (resources\icons\about_logo.png beside the .exe)
   FLogo := TImage.Create(Self);
   FLogo.Parent := Self;
   FLogo.SetBounds(16, 16, 48, 48);
@@ -241,7 +240,7 @@ begin
       LogoStream := OpenResourceStream('icons\about_logo.png');
       FLogo.Picture.LoadFromStream(LogoStream);
     except
-      // нет логотипа или файл повреждён: окно открывается без него
+      // No logo or the file is damaged: open the window without it
     end;
   finally
     LogoStream.Free;
@@ -266,15 +265,6 @@ begin
   FVersionLabel.Left := 76;
   FVersionLabel.Top := 44;
 
-  FInstalledVersionLabel := TLabel.Create(Self);
-  FInstalledVersionLabel.Parent := Self;
-  FInstalledVersionLabel.Caption := 'Installed version: ' + APP_VERSION;
-  FInstalledVersionLabel.Font.Name := 'Inter 18pt';
-  FInstalledVersionLabel.Font.Size := 9;
-  FInstalledVersionLabel.Font.Color := THEME_TEXT_COLOR;
-  FInstalledVersionLabel.Left := 16;
-  FInstalledVersionLabel.Top := 70;
-
   FLatestVersionLabel := TLabel.Create(Self);
   FLatestVersionLabel.Parent := Self;
   FLatestVersionLabel.Caption := 'Latest version: checking...';
@@ -282,18 +272,18 @@ begin
   FLatestVersionLabel.Font.Size := 9;
   FLatestVersionLabel.Font.Color := THEME_DISABLED_TEXT;
   FLatestVersionLabel.Left := 16;
-  FLatestVersionLabel.Top := 88;
+  FLatestVersionLabel.Top := 70;
 
   FCheckUpdatesLabel := TLabel.Create(Self);
   FCheckUpdatesLabel.Parent := Self;
   FCheckUpdatesLabel.Caption := '';
   FCheckUpdatesLabel.Font.Name := 'Inter 18pt';
   FCheckUpdatesLabel.Font.Size := 9;
-  FCheckUpdatesLabel.Font.Color := clSkyBlue;
+  FCheckUpdatesLabel.Font.Color := THEME_LINK_COLOR;
   FCheckUpdatesLabel.Font.Underline := True;
   FCheckUpdatesLabel.Cursor := crHandPoint;
   FCheckUpdatesLabel.Left := 270;
-  FCheckUpdatesLabel.Top := 88;
+  FCheckUpdatesLabel.Top := 70;
   FCheckUpdatesLabel.OnClick := @CheckUpdatesClick;
 
   FMessageLabel := TLabel.Create(Self);
@@ -304,7 +294,7 @@ begin
   FMessageLabel.Font.Color := THEME_DISABLED_TEXT;
   FMessageLabel.Font.Style := [fsItalic];
   FMessageLabel.Left := 16;
-  FMessageLabel.Top := 106;
+  FMessageLabel.Top := 88;
   FMessageLabel.AutoSize := False;
   FMessageLabel.Width := ClientWidth - 32;
   FMessageLabel.Height := 18;
@@ -315,7 +305,7 @@ begin
   FGitHubLink := MakeLink(URL_GITHUB, 134, 1);
   FTelegramLink := MakeLink(URL_TELEGRAM, 158, 2);
 
-  AddLine(208);
+  AddLine(188);
 
   // Section 2: IP services (three links in one row) and resources
   FServicesCaption := MakeCaption('IP services', 196);
@@ -339,10 +329,10 @@ begin
   FSoundsCaption := MakeCaption('Sounds', 334);
   FSoundsLink := MakeLink(URL_SOUNDS, 352, 7);
 
-  AddLine(402);
+  AddLine(386);
 
   // Section 3: licenses in one row (license names are not translated)
-  FLicensesCaption := MakeCaption('Licenses', 390);
+  FLicensesCaption := MakeCaption('Licenses', 386);
   FInterLicenseLink := MakeLink('Inter Font License', 408, 8);
   FTwemojiLicenseLink := MakeLink('Twemoji Emoji License', 408, 9);
 
@@ -350,32 +340,27 @@ begin
   FLicSep := MakeCaption('|', 408);
   FLicSep.Font.Size := 10;
 
-  // Shift all sections below the update information down by 20 pixels.
-  FProjectCaption.Top := FProjectCaption.Top + 20;
-  FGitHubLink.Top := FGitHubLink.Top + 20;
-  FTelegramLink.Top := FTelegramLink.Top + 20;
+  // Shift sections below the project links down by 4 pixels.
+  FIpifyLink.Top := FIpifyLink.Top + 4;
+  FIpinfoLink.Top := FIpinfoLink.Top + 4;
+  FGeoJsLink.Top := FGeoJsLink.Top + 4;
+  FIpSep1.Top := FIpSep1.Top + 4;
+  FIpSep2.Top := FIpSep2.Top + 4;
 
-  FServicesCaption.Top := FServicesCaption.Top + 20;
-  FIpifyLink.Top := FIpifyLink.Top + 20;
-  FIpinfoLink.Top := FIpinfoLink.Top + 20;
-  FGeoJsLink.Top := FGeoJsLink.Top + 20;
-  FIpSep1.Top := FIpSep1.Top + 20;
-  FIpSep2.Top := FIpSep2.Top + 20;
+  FAppIconCaption.Top := FAppIconCaption.Top + 4;
+  FAppIconLink.Top := FAppIconLink.Top + 4;
+  FFlagsCaption.Top := FFlagsCaption.Top + 4;
+  FFlagIconsLink.Top := FFlagIconsLink.Top + 4;
+  FSoundsCaption.Top := FSoundsCaption.Top + 4;
+  FSoundsLink.Top := FSoundsLink.Top + 4;
 
-  FAppIconCaption.Top := FAppIconCaption.Top + 20;
-  FAppIconLink.Top := FAppIconLink.Top + 20;
-  FFlagsCaption.Top := FFlagsCaption.Top + 20;
-  FFlagIconsLink.Top := FFlagIconsLink.Top + 20;
-  FSoundsCaption.Top := FSoundsCaption.Top + 20;
-  FSoundsLink.Top := FSoundsLink.Top + 20;
-
-  FLicensesCaption.Top := FLicensesCaption.Top + 20;
-  FInterLicenseLink.Top := FInterLicenseLink.Top + 20;
-  FTwemojiLicenseLink.Top := FTwemojiLicenseLink.Top + 20;
-  FLicSep.Top := FLicSep.Top + 20;
+  FLicensesCaption.Top := FLicensesCaption.Top + 8;
+  FInterLicenseLink.Top := FInterLicenseLink.Top + 8;
+  FTwemojiLicenseLink.Top := FTwemojiLicenseLink.Top + 8;
+  FLicSep.Top := FLicSep.Top + 8;
 
   FCloseButton := CreateDarkButton(Self, 'Close', @CloseClick,
-    ClientWidth - 90 - 16, ClientHeight - 40, 90, RGBToColor(96, 104, 115));
+    ClientWidth - 90 - 16, ClientHeight - 40, 90, BTN_CANCEL_BG);
 
   FReleaseChecker := nil;
   FTranslator := nil;
@@ -403,9 +388,6 @@ begin
   Caption := StripEmoji(ATranslator.Get('about_title'));
   FVersionLabel.Caption := ATranslator.Get('about_version_prefix') +
     APP_VERSION + ' (' + APP_RELEASE_DATE + ')';
-
-  FInstalledVersionLabel.Caption :=
-    ATranslator.Get('about_installed_version') + ': ' + APP_VERSION;
 
   FLatestVersionLabel.Caption :=
     ATranslator.Get('about_latest_version') + ': ' +

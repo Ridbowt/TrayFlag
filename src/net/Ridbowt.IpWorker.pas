@@ -9,6 +9,8 @@ uses
   Ridbowt.IdleDetector;
 
 type
+  TIpUpdateReason = (iurScheduled, iurManualForced, iurIdleWakeup);
+
   // Background worker. Never touches the GUI and never waits on the main
   // thread, so shutdown cannot deadlock. The main thread polls TakePending.
   TIpWorker = class(TThread)
@@ -17,15 +19,18 @@ type
     FFetcher: TIpFetcher;
     FPending: TIpGeoData;
     FHasPending: Boolean;
-    FPendingForced: Boolean;
+    FPendingReason: TIpUpdateReason;
     FForceFlag: LongInt;
+    FIdleWakeFlag: LongInt;
     FIntervalSec: Integer;
     FIdle: TIdleDetector;
     FIdleIntervalSec: Integer;
     FLastIntervalSec: Integer;
 
-    procedure StorePending(const AData: TIpGeoData; AForced: Boolean);
+    procedure StorePending(const AData: TIpGeoData;
+      AReason: TIpUpdateReason);
     function TakeForceRequest: Boolean;
+    function TakeIdleWakeRequest: Boolean;
     procedure SleepInterruptible(ATotalMs: Integer);
     function CurrentIntervalSec: Integer;
     function JitteredIntervalSec(ABaseIntervalSec: Integer;
@@ -38,7 +43,7 @@ type
 
     // Main thread: True when a fresh result was collected.
     function TakePending(out AData: TIpGeoData;
-      out AForced: Boolean): Boolean;
+      out AReason: TIpUpdateReason): Boolean;
 
     // Main thread: request an immediate forced refresh.
     procedure RequestForceUpdate;
@@ -63,7 +68,9 @@ begin
   FLock := TCriticalSection.Create;
   FFetcher := TIpFetcher.Create(AConfig);
 
-  if AIntervalSec < MIN_INTERVAL_SEC then
+  if AIntervalSec <= 0 then
+    FIntervalSec := 0
+  else if AIntervalSec < MIN_INTERVAL_SEC then
     FIntervalSec := MIN_INTERVAL_SEC
   else
     FIntervalSec := AIntervalSec;
@@ -80,8 +87,9 @@ begin
   FLastIntervalSec := FIntervalSec;
 
   FHasPending := False;
-  FPendingForced := False;
+  FPendingReason := iurScheduled;
   FForceFlag := 0;
+  FIdleWakeFlag := 0;
 
   Start;
 end;
@@ -106,13 +114,18 @@ begin
   Result := InterlockedExchange(FForceFlag, 0) <> 0;
 end;
 
+function TIpWorker.TakeIdleWakeRequest: Boolean;
+begin
+  Result := InterlockedExchange(FIdleWakeFlag, 0) <> 0;
+end;
+
 procedure TIpWorker.StorePending(const AData: TIpGeoData;
-  AForced: Boolean);
+  AReason: TIpUpdateReason);
 begin
   FLock.Acquire;
   try
     FPending := AData;
-    FPendingForced := AForced;
+    FPendingReason := AReason;
     FHasPending := True;
   finally
     FLock.Release;
@@ -120,7 +133,7 @@ begin
 end;
 
 function TIpWorker.TakePending(out AData: TIpGeoData;
-  out AForced: Boolean): Boolean;
+  out AReason: TIpUpdateReason): Boolean;
 begin
   Result := False;
   FLock.Acquire;
@@ -128,7 +141,7 @@ begin
     if FHasPending then
     begin
       AData := FPending;
-      AForced := FPendingForced;
+      AReason := FPendingReason;
       FHasPending := False;
       Result := True;
     end;
@@ -146,7 +159,7 @@ begin
   Elapsed := 0;
   CheckCounter := 0;
   
-  // Запоминаем, были ли мы в простое на момент засыпания
+  // Remember whether we were idle when sleep began
   WasIdle := (FIdle <> nil) and (FIdle.State = idsIdle);
   
   while (Elapsed < ATotalMs) and not Terminated do
@@ -154,20 +167,20 @@ begin
     if FForceFlag <> 0 then
       Exit;
     
-    // Каждые 2 секунды проверяем, не вышел ли пользователь из простоя
+    // Every 2 seconds, check whether the user has returned from idle
     Inc(CheckCounter);
-    if CheckCounter >= 40 then  // 40 * 50мс = 2 секунды
+    if CheckCounter >= 40 then  // 40 * 50ms = 2 seconds
     begin
       CheckCounter := 0;
       
       if WasIdle and (FIdle <> nil) then
       begin
-        // Перепроверяем состояние
+        // Recheck the state
         if FIdle.Update = idsActive then
         begin
           LogInfo('[Network] User returned from idle, waking up');
-          InterlockedExchange(FForceFlag, 1);
-          Exit;  // Следующий цикл выполнит forced update
+          InterlockedExchange(FIdleWakeFlag, 1);
+          Exit;  // The next cycle will perform a normal update
         end;
       end;
     end;
@@ -213,22 +226,68 @@ procedure TIpWorker.Execute;
 var
   Data: TIpGeoData;
   Force: Boolean;
+  Reason: TIpUpdateReason;
   BaseIntervalSec: Integer;
   NextIntervalSec: Integer;
   JitterOffset: Integer;
   IsIdle: Boolean;
   JitterText: string;
+  IdleCheckCounter: Integer;
 begin
   Randomize;
+  IdleCheckCounter := 0;
 
   while not Terminated do
   begin
-    Force := TakeForceRequest;
+    // Interval 0: wait for manual requests only.
+    // Idle detection remains active but cannot trigger network requests.
+    if FIntervalSec = 0 then
+    begin
+      Force := TakeForceRequest;
 
-    if Force then
-      LogInfo('[Network] Poll cycle: forced')
+      if not Force then
+      begin
+        Inc(IdleCheckCounter);
+
+        // Update idle state every 2 seconds.
+        if IdleCheckCounter >= 40 then
+        begin
+          IdleCheckCounter := 0;
+
+          if FIdle <> nil then
+            FIdle.Update;
+        end;
+
+        Sleep(SLEEP_SLICE_MS);
+        Continue;
+      end;
+
+      Reason := iurManualForced;
+    end
     else
-      LogInfo('[Network] Poll cycle: scheduled');
+    begin
+      Force := TakeForceRequest;
+
+      if Force then
+        Reason := iurManualForced
+      else if TakeIdleWakeRequest then
+        Reason := iurIdleWakeup
+      else
+        Reason := iurScheduled;
+
+      Force := Reason = iurManualForced;
+    end;
+
+    case Reason of
+      iurManualForced:
+        LogInfo('[Network] Poll cycle: forced');
+
+      iurIdleWakeup:
+        LogInfo('[Network] Poll cycle: idle wakeup');
+
+      iurScheduled:
+        LogInfo('[Network] Poll cycle: scheduled');
+    end;
 
     try
       Data := FFetcher.Fetch(Force);
@@ -243,7 +302,11 @@ begin
     if Terminated then
       Break;
 
-    StorePending(Data, Force);
+    StorePending(Data, Reason);
+
+    // In manual-only mode, return to waiting for another manual request.
+    if FIntervalSec = 0 then
+      Continue;
 
     BaseIntervalSec := CurrentIntervalSec;
     IsIdle := (FIdle <> nil) and (FIdle.State = idsIdle);

@@ -5,7 +5,7 @@ unit Ridbowt.DarkControls;
 interface
 
 uses
-  Classes, SysUtils, Controls, ExtCtrls, Graphics;
+  Classes, SysUtils, Controls, ExtCtrls, Graphics, Mouse, Windows;
 
 // A flat dark "button" built from TPanel: native TButton ignores colors
 // on Windows, TPanel does not.
@@ -24,28 +24,43 @@ const
 type
   TDarkButtonHover = class
   public
-    procedure MouseEnter(Sender: TObject);
-    procedure MouseLeave(Sender: TObject);
+    procedure CheckHover(Sender: TObject);
   end;
 
 var
   GDarkButtonHover: TDarkButtonHover;
 
-procedure TDarkButtonHover.MouseEnter(Sender: TObject);
+procedure TDarkButtonHover.CheckHover(Sender: TObject);
+var
+  P: TPoint;
+  Panel: TPanel;
+  NewColor: TColor;
 begin
-  if Sender is TPanel then
-    TPanel(Sender).Color := THEME_BORDER_COLOR;
-end;
+  if not (Sender is TTimer) then
+    Exit;
 
-procedure TDarkButtonHover.MouseLeave(Sender: TObject);
-begin
-  if Sender is TPanel then
-    TPanel(Sender).Color := TColor(TPanel(Sender).Tag);
+  Panel := TPanel(TTimer(Sender).Owner);
+
+  if not GetCursorPos(P) then
+    Exit;
+
+  P := Panel.ScreenToClient(P);
+
+  if (P.X >= 0) and (P.Y >= 0) and
+     (P.X < Panel.Width) and (P.Y < Panel.Height) then
+    NewColor := THEME_SELECTION_COLOR
+  else
+    NewColor := TColor(Panel.Tag);
+
+  if Panel.Color <> NewColor then
+    Panel.Color := NewColor;
 end;
 
 function CreateDarkButton(AParent: TWinControl; const ACaption: string;
   AOnClick: TNotifyEvent; ALeft, ATop, AWidth: Integer;
   AColor: TColor): TPanel;
+var
+  HoverTimer: TTimer;
 begin
   Result := TPanel.Create(AParent);
   Result.Parent := AParent;
@@ -65,8 +80,10 @@ begin
   Result.Left := ALeft;
   Result.Top := ATop;
   Result.OnClick := AOnClick;
-  Result.OnMouseEnter := @GDarkButtonHover.MouseEnter;
-  Result.OnMouseLeave := @GDarkButtonHover.MouseLeave;
+  HoverTimer := TTimer.Create(Result);
+  HoverTimer.Interval := 30;
+  HoverTimer.OnTimer := @GDarkButtonHover.CheckHover;
+  HoverTimer.Enabled := True;
 end;
 
 initialization

@@ -7,33 +7,33 @@ interface
 uses
   Classes, SysUtils, Graphics, Forms, Controls, StdCtrls, ExtCtrls;
 
-{ Размер иконки в пикселях с учётом DPI экрана (16 при 96 DPI). }
+{ Icon size in pixels, adjusted for the screen DPI (16 at 96 DPI). }
 function EmojiIconSize: Integer;
 
-{ Отделяет ведущий эмодзи от текста:
-    '⚙️ Настройки...'  ->  Key = '2699', Text = 'Настройки...'
-  Если строка не начинается с эмодзи, Key = '' и Text = S. }
+{ Separates the leading emoji from the text:
+    '⚙️ Settings...'  ->  Key = '2699', Text = 'Settings...'
+  If the string does not start with an emoji, Key = '' and Text = S. }
 procedure SplitEmoji(const S: string; out Key, Text: string);
 
-{ Текст без ведущего эмодзи (для заголовков окон: в заголовке цвет невозможен). }
+{ Text without the leading emoji (for window titles: color is not possible in the title). }
 function StripEmoji(const S: string): string;
 
-{ Возвращает цветную PNG-иконку (кэшируется) или nil, если файла нет.
-  Объект принадлежит кэшу, освобождать его не нужно. }
+{ Returns a colored PNG icon (cached) or nil if the file is missing.
+  The object belongs to the cache and does not need to be freed. }
 function GetEmojiIcon(const Key: string; ASize: Integer): TGraphic;
 
-{ Папка с иконками. По умолчанию: <папка exe>\resources\icons\emoji\ }
+{ Folder containing icons. Default: <exe folder>\resources\icons\emoji\ }
 procedure SetEmojiDir(const ADir: string);
 
-{ Подпись TLabel: цветная иконка слева, текст правее. Повторные вызовы безопасны.
-  Если иконки нет, показывается исходная подпись с обычным эмодзи. }
+{ TLabel caption: colored icon on the left, text on the right. Repeated calls are safe.
+  If the icon is missing, the original caption with a regular emoji is shown. }
 procedure SetLabelEmoji(ALabel: TLabel; const ACaption: string);
 
-{ Подпись TCheckBox: иконка слева от флажка. Повторные вызовы безопасны. }
+{ TCheckBox caption: icon to the left of the check box. Repeated calls are safe. }
 procedure SetCheckEmoji(ACheck: TCheckBox; const ACaption: string);
 
-{ Кнопка-панель (TPanel): иконка и текст вместе по центру.
-  Клики по иконке и тексту передаются в APanel.OnClick. }
+{ Panel button (TPanel): icon and text centered together.
+  Clicks on the icon and text are forwarded to APanel.OnClick. }
 procedure SetPanelEmoji(APanel: TPanel; const ACaption: string);
 
 implementation
@@ -42,9 +42,9 @@ uses
   Ridbowt.Resources;
 
 const
-  // Размеры, которые лежат в resources\icons\emoji\<размер>\<код>.png
+  // Sizes stored in resources\icons\emoji\<size>\<code>.png
   ICON_SIZES: array[0..3] of Integer = (16, 20, 24, 32);
-  ICON_GAP = 6;   // зазор между иконкой и текстом
+  ICON_GAP = 6;   // gap between the icon and text
 
 var
   GDir: string;
@@ -56,7 +56,7 @@ begin
   Result := (16 * Screen.PixelsPerInch + 48) div 96;
 end;
 
-{ Декодирует первый символ UTF-8. Len = 0, если строка пустая или битая. }
+{ Decodes the first UTF-8 character. Len = 0 if the string is empty or malformed. }
 function FirstCodepoint(const S: string; out Len: Integer): Cardinal;
 var
   B: Byte;
@@ -112,19 +112,19 @@ begin
   Text := S;
 
   CP := FirstCodepoint(S, L);
-  // Латиница и кириллица лежат ниже U+2100, эмодзи выше
+  // Latin and Cyrillic characters are below U+2100; emojis are above
   if (L = 0) or (CP < $2100) then
     Exit;
 
   Key := LowerCase(IntToHex(CP, 1));
   P := L + 1;
 
-  // Пропускаем селектор вариации U+FE0F (байты EF B8 8F), он есть у ⚙️ ℹ️ ⏱️
+  // Skip the U+FE0F variation selector (bytes EF B8 8F), present in ⚙️ ℹ️ ⏱️
   if (Length(S) >= P + 2) and (S[P] = #$EF) and (S[P + 1] = #$B8)
      and (S[P + 2] = #$8F) then
     Inc(P, 3);
 
-  // Пробелы между эмодзи и текстом
+  // Spaces between the emoji and text
   while (P <= Length(S)) and (S[P] = ' ') do
     Inc(P);
 
@@ -214,9 +214,9 @@ begin
   GCache.Clear;
 end;
 
-{ ---------- Внешние иконки рядом с метками и флажками ---------- }
+{ ---------- External icons beside labels and check boxes ---------- }
 
-{ Ищет картинку-иконку, которая принадлежит AOwnerCtl (связь через Tag). }
+{ Finds the icon image that belongs to AOwnerCtl (linked through Tag). }
 function FindSideImage(AOwnerCtl: TControl): TImage;
 var
   I: Integer;
@@ -235,8 +235,8 @@ begin
     end;
 end;
 
-{ Общая часть для TLabel и TCheckBox: ставит иконку на место AControl и
-  сдвигает сам AControl вправо. Возвращает False, если иконки нет. }
+{ Shared code for TLabel and TCheckBox: places the icon beside AControl and
+  moves AControl itself to the right. Returns False if the icon is missing. }
 function PlaceSideIcon(AControl: TControl; const AKey: string): Boolean;
 var
   G: TGraphic;
@@ -246,7 +246,7 @@ begin
   G := GetEmojiIcon(AKey, EmojiIconSize);
   Img := FindSideImage(AControl);
 
-  // Исходная левая позиция: у уже созданной иконки или у самого контрола
+  // Original left position: of the existing icon or of the control itself
   if Img <> nil then
     BaseLeft := Img.Left
   else
@@ -295,8 +295,8 @@ var
 begin
   SplitEmoji(ACaption, Key, Txt);
 
-  // Скрываем флажок на время правки: так Windows не оставляет на нём
-  // «хвост» старого текста под новым
+  // Hide the check box while editing: this prevents Windows from leaving a
+  // "tail" of the old text beneath the new text
   ACheck.Visible := False;
   try
     if PlaceSideIcon(ACheck, Key) then
@@ -309,7 +309,7 @@ begin
   ACheck.Invalidate;
 end;
 
-{ ---------- Кнопка-панель ---------- }
+{ ---------- Panel button ---------- }
 
 procedure SetPanelEmoji(APanel: TPanel; const ACaption: string);
 var
@@ -319,7 +319,7 @@ var
   Lbl: TLabel;
   I, TW, TH, Total, X0: Integer;
 begin
-  // Убираем иконку и текст, созданные прошлым вызовом
+  // Remove the icon and text created by the previous call
   for I := APanel.ControlCount - 1 downto 0 do
     if APanel.Controls[I].Tag = PtrInt(Pointer(APanel)) then
       APanel.Controls[I].Free;
