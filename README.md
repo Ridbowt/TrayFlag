@@ -95,9 +95,10 @@ Changes are saved when you click **OK**.
 
 ## 🖼️ Screenshots
 
-| | Tray Tooltip | |
-|:---:|:---:|:---:|
-| | ![Tray Tooltip](screenshots/en/00_RidbowtTrayFlag-tray-EN.png) | |
+**Tray Tooltip**
+
+![Tray Tooltip](screenshots/en/00_RidbowtTrayFlag-tray-EN.png)
+
 | Menu | Settings | About |
 |:---:|:---:|:---:|
 | ![Menu](screenshots/en/01_RidbowtTrayFlag-menu-EN.png) | ![Settings](screenshots/en/02_RidbowtTrayFlag-settings-EN.png) | ![About](screenshots/en/03_RidbowtTrayFlag-about-EN.png) |

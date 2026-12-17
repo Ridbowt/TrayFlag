@@ -95,9 +95,10 @@ Ridbowt Tray Flag предлагает несколько простых пар�
 
 ## 🖼️ Скриншоты
 
-| | Всплывающая подсказка | |
-|:---:|:---:|:---:|
-| | ![Всплывающая подсказка](screenshots/ru/00_RidbowtTrayFlag-tray-RU.png) | |
+**Всплывающая подсказка**
+
+![Всплывающая подсказка](screenshots/ru/00_RidbowtTrayFlag-tray-RU.png)
+
 | Меню | Настройки | О программе |
 |:---:|:---:|:---:|
 | ![Меню](screenshots/ru/01_RidbowtTrayFlag-menu-RU.png) | ![Настройки](screenshots/ru/02_RidbowtTrayFlag-settings-RU.png) | ![О программе](screenshots/ru/03_RidbowtTrayFlag-about-RU.png) |
