@@ -71,6 +71,9 @@ type
     procedure CancelClick(Sender: TObject);
     procedure TokenToggleClick(Sender: TObject);
     procedure UpdateTokenToggleIcon;
+  protected
+    procedure DoShow; override;
+    procedure MakeVisibleAfterPaint(Data: PtrInt);
   public
     constructor CreateNew(AOwner: TComponent; Num: Integer); override;
     procedure Bind(AConfig: TAppConfig; const AI18nDir: string;
@@ -194,6 +197,10 @@ var
 
 begin
   inherited CreateNew(AOwner, Num);
+
+  DoubleBuffered := True;
+  AlphaBlend := True;
+  AlphaBlendValue := 0;
 
   BorderStyle := bsDialog;
   Position := poScreenCenter;
@@ -507,6 +514,19 @@ begin
   FPopupTimer.Enabled := False;
   FPopupTimer.Interval := 30;
   FPopupTimer.OnTimer := @PopupTimerTick;
+end;
+
+procedure TFormSettings.DoShow;
+begin
+  inherited DoShow;
+
+  Application.QueueAsyncCall(@MakeVisibleAfterPaint, 0);
+end;
+
+procedure TFormSettings.MakeVisibleAfterPaint(Data: PtrInt);
+begin
+  Update;
+  AlphaBlendValue := 255;
 end;
 
 procedure TFormSettings.LogFileClick(Sender: TObject);

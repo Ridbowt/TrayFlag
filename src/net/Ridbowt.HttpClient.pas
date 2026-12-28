@@ -17,6 +17,9 @@ type
     ErrorMsg: string;        // '' = transport OK
   end;
 
+  // Returns True when the current operation must be abandoned.
+  TCancelCheck = function: Boolean of object;
+
   THttpClient = class
   private
     FUserAgent: string;
@@ -25,7 +28,10 @@ type
     FSendTimeoutMs: Integer;
     FReceiveTimeoutMs: Integer;
     FFollowRedirects: Boolean;
+    FCancelCheck: TCancelCheck;
+    FBlockedUntilTick: QWord;   // set by HTTP 429 with Retry-After
     function DoGet(const AUrl: string): THttpResponse;
+    function Cancelled: Boolean;
   public
     constructor Create(const AUserAgent: string = 'RidbowtTrayFlag/2.0';
       AConnectTimeoutMs: Integer = 8000; AReceiveTimeoutMs: Integer = 10000);
@@ -43,6 +49,7 @@ type
     property UserAgent: string read FUserAgent write FUserAgent;
     property ResolveTimeoutMs: Integer read FResolveTimeoutMs write FResolveTimeoutMs;
     property FollowRedirects: Boolean read FFollowRedirects write FFollowRedirects;
+    property CancelCheck: TCancelCheck read FCancelCheck write FCancelCheck;
   end;
 
 implementation
@@ -55,7 +62,10 @@ type
   PWinDWord = ^DWORD;
 
 const
+  WINHTTP_ACCESS_TYPE_DEFAULT_PROXY   = 0;   // Windows 7 fallback
   WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY = 4;   // Windows 8.1+
+  WINHTTP_OPTION_SECURE_PROTOCOLS     = 84;
+  WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 = $00000800;
   WINHTTP_FLAG_SECURE                 = $00800000;
   WINHTTP_QUERY_STATUS_CODE           = 19;
   WINHTTP_QUERY_CUSTOM                = 65535;
@@ -213,6 +223,7 @@ var
   Port: Word;
   Secure: Boolean;
   Svc: string;
+  NowTick: QWord;
 begin
   SplitUrl(AUrl, Host, Port, Path, Secure);
   if Host = '' then
@@ -220,9 +231,24 @@ begin
   else
     Svc := ServiceNameByHost(Host);
 
+  NowTick := SysUtils.GetTickCount64;
+  if NowTick < FBlockedUntilTick then
+  begin
+    Result := Default(THttpResponse);
+    Result.StatusCode := 429;
+    Result.RetryAfterSec := (FBlockedUntilTick - NowTick + 999) div 1000;
+    LogInfo('[Network] ' + Svc + ': request skipped, Retry-After ' +
+      IntToStr(Result.RetryAfterSec) + ' s left');
+    Exit;
+  end;
+
   LogInfo('[Network] Request -> ' + Svc + ' (' + Host + ')');
 
   Result := DoGet(AUrl);
+
+  if (Result.StatusCode = 429) and (Result.RetryAfterSec > 0) then
+    FBlockedUntilTick := SysUtils.GetTickCount64 +
+      QWord(Result.RetryAfterSec) * 1000;
 
   if Result.ErrorMsg <> '' then
     LogWarn('[Network] ' + Svc + ': transport error - ' + Result.ErrorMsg)
@@ -269,6 +295,18 @@ begin
   WAgent := WideString(FUserAgent);
   hSession := WinHttpOpen(PWideChar(WAgent),
     WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nil, nil, 0);
+  if hSession = nil then
+  begin
+    // Windows 7/8: no automatic proxy, TLS 1.2 is off by default.
+    hSession := WinHttpOpen(PWideChar(WAgent),
+      WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, nil, nil, 0);
+    if hSession <> nil then
+    begin
+      ReqFlags := WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2;
+      WinHttpSetOption(hSession, WINHTTP_OPTION_SECURE_PROTOCOLS,
+        @ReqFlags, SizeOf(ReqFlags));
+    end;
+  end;
   if hSession = nil then
   begin
     Result.ErrorMsg := 'WinHttpOpen failed, code ' + IntToStr(Integer(GetLastError));
@@ -397,25 +435,45 @@ begin
   end;
 end;
 
+function THttpClient.Cancelled: Boolean;
+begin
+  Result := Assigned(FCancelCheck) and FCancelCheck();
+end;
+
 function THttpClient.GetWithRetry(const AUrl: string; AAttempts: Integer;
   ARetryPauseMs: Integer): THttpResponse;
 var
-  I: Integer;
+  I, Elapsed: Integer;
 begin
+  Result := Default(THttpResponse);
+  Result.RetryAfterSec := -1;
+  Result.ErrorMsg := 'cancelled';
+
   if AAttempts < 1 then
     AAttempts := 1;
 
   for I := 1 to AAttempts do
   begin
+    if Cancelled then
+      Exit;
+
     Result := Get(AUrl);
 
-    if (Result.ErrorMsg = '') and
-       (Result.StatusCode >= 200) and
-       (Result.StatusCode < 300) then
+    // 2xx: done. 429: the server asked us to stop.
+    if (Result.StatusCode = 429) or
+       ((Result.ErrorMsg = '') and
+        (Result.StatusCode >= 200) and (Result.StatusCode < 300)) then
       Exit;
 
     if I < AAttempts then
-      Sleep(ARetryPauseMs);
+    begin
+      Elapsed := 0;
+      while (Elapsed < ARetryPauseMs) and not Cancelled do
+      begin
+        Sleep(50);
+        Inc(Elapsed, 50);
+      end;
+    end;
   end;
 end;
 

@@ -93,15 +93,9 @@ Ridbowt Tray Flag offers a few simple options to customize its behavior:
 
 Changes are saved when you click **OK**.
 
-## 🖼️ Screenshots
+## 🖼️ Screenshot
 
-**Tray Tooltip**
-
-![Tray Tooltip](screenshots/en/00_RidbowtTrayFlag-tray-EN.png)
-
-| Menu | Settings | About |
-|:---:|:---:|:---:|
-| ![Menu](screenshots/en/01_RidbowtTrayFlag-menu-EN.png) | ![Settings](screenshots/en/02_RidbowtTrayFlag-settings-EN.png) | ![About](screenshots/en/03_RidbowtTrayFlag-about-EN.png) |
+![Ridbowt Tray Flag](screenshots/RidbowtTrayFlag_screenshot.jpeg)
 
 ## 🛠️ Building from Source
 

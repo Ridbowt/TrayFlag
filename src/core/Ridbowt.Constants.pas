@@ -10,8 +10,8 @@ const
   APP_FILE  = 'RidbowtTrayFlag';    // Base name for .exe, .ini, mutex, shortcuts
 
   { --- Version --- }
-  APP_VERSION      = '2.0.2';
-  APP_RELEASE_DATE = '2026-12-18';
+  APP_VERSION      = '2.0.3';
+  APP_RELEASE_DATE = '2026-12-28';
 
   { --- File names --- }
   UPDATER_EXE   = 'RidbowtTrayFlagUpdater.exe';

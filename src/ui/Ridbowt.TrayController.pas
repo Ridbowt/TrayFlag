@@ -671,6 +671,7 @@ end;
 
 procedure TTrayController.OnClickUpdateIP(Sender: TObject);
 begin
+  LogSeparator;
   LogInfo('Update IP requested (forced)');
   if FWorker <> nil then
     FWorker.RequestForceUpdate;

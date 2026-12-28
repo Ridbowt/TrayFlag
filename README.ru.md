@@ -93,15 +93,9 @@ Ridbowt Tray Flag предлагает несколько простых пар�
 
 Изменения сохраняются после нажатия **OK**.
 
-## 🖼️ Скриншоты
+## 🖼️ Скриншот
 
-**Всплывающая подсказка**
-
-![Всплывающая подсказка](screenshots/ru/00_RidbowtTrayFlag-tray-RU.png)
-
-| Меню | Настройки | О программе |
-|:---:|:---:|:---:|
-| ![Меню](screenshots/ru/01_RidbowtTrayFlag-menu-RU.png) | ![Настройки](screenshots/ru/02_RidbowtTrayFlag-settings-RU.png) | ![О программе](screenshots/ru/03_RidbowtTrayFlag-about-RU.png) |
+![Ridbowt Tray Flag](screenshots/RidbowtTrayFlag_screenshot.jpeg)
 
 ## 🛠️ Сборка из исходного кода
 

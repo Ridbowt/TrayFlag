@@ -33,8 +33,12 @@ type
     FHasLastGeo: Boolean;
     FCooldownUntilUnix: Int64;
     FGeoFingerprint: string;   // fingerprint of the geodata the saved time belongs to
+    FCancelCheck: TCancelCheck;
 
-    function FetchIpFromIpify: string;
+    function FetchIpFromIpify(out ANoInternet: Boolean): string;
+    function Cancelled: Boolean;
+    function Pause(AMs: Integer): Boolean;
+    procedure SetCancelCheck(AValue: TCancelCheck);
     function FetchGeoFromIpInfo(const AIp: string): TIpGeoData;
     function FetchGeoFromGeoJS(const AIp: string): TIpGeoData;
     function ProbeOk(const AUrl, AExpected: string): Boolean;
@@ -51,6 +55,7 @@ type
 
     property LastIp: string read FLastIp;
     property CooldownUntilUnix: Int64 read FCooldownUntilUnix;
+    property CancelCheck: TCancelCheck read FCancelCheck write SetCancelCheck;
   end;
 
 implementation
@@ -143,6 +148,13 @@ begin
   Result.City := VALUE_UNKNOWN;
   Result.Isp := VALUE_UNKNOWN;
   Result.Asn := VALUE_UNKNOWN;
+end;
+
+function CancelledGeo: TIpGeoData;
+begin
+  Result := EmptyGeo;
+  Result.State := nsUnknown;
+  Result.ErrorMsg := 'cancelled';
 end;
 
 function HasCountry(const D: TIpGeoData): Boolean;
@@ -249,11 +261,44 @@ begin
   end;
 end;
 
+procedure TIpFetcher.SetCancelCheck(AValue: TCancelCheck);
+begin
+  FCancelCheck := AValue;
+  FIpifyHttp.CancelCheck := AValue;
+  FIpInfoHttp.CancelCheck := AValue;
+  FGeoJSHttp.CancelCheck := AValue;
+end;
+
+function TIpFetcher.Cancelled: Boolean;
+begin
+  Result := Assigned(FCancelCheck) and FCancelCheck();
+end;
+
+// Interruptible pause. False = the fetch was cancelled.
+function TIpFetcher.Pause(AMs: Integer): Boolean;
+var
+  Elapsed: Integer;
+begin
+  Elapsed := 0;
+  while (Elapsed < AMs) and not Cancelled do
+  begin
+    Sleep(50);
+    Inc(Elapsed, 50);
+  end;
+  Result := not Cancelled;
+end;
+
 function TIpFetcher.CheckInternet: TNetState;
 begin
+  if Cancelled then
+    Exit(nsUnknown);
+
   // First check Microsoft connectivity endpoint.
   if ProbeOk(MICROSOFT_PROBE_URL, MICROSOFT_PROBE_EXPECTED) then
     Exit(nsServicesDown);
+
+  if Cancelled then
+    Exit(nsUnknown);
 
   // Check example.com only if the Microsoft probe failed.
   if ProbeOk(EXAMPLE_PROBE_URL, EXAMPLE_PROBE_EXPECTED) then
@@ -317,7 +362,7 @@ end;
 
 { --- Stage 1, primary: ipify (IP only) --- }
 
-function TIpFetcher.FetchIpFromIpify: string;
+function TIpFetcher.FetchIpFromIpify(out ANoInternet: Boolean): string;
 const
   URL = 'https://api.ipify.org?format=json';
 var
@@ -325,8 +370,30 @@ var
   Obj: TJSONObject;
 begin
   Result := '';
+  ANoInternet := False;
 
-  R := FIpifyHttp.GetWithRetry(URL, NET_ATTEMPTS, NET_RETRY_PAUSE_MS);
+  if Cancelled then
+    Exit;
+
+  R := FIpifyHttp.Get(URL);
+
+  // Transport error: check connectivity once, before any retries.
+  if R.ErrorMsg <> '' then
+  begin
+    ANoInternet := CheckInternet = nsOffline;
+    if ANoInternet then
+      Exit;
+  end;
+
+  // Remaining attempts. None after 2xx or 429.
+  if ((R.ErrorMsg <> '') or (R.StatusCode < 200) or (R.StatusCode >= 300)) and
+     (R.StatusCode <> 429) and (NET_ATTEMPTS > 1) then
+  begin
+    if not Pause(NET_RETRY_PAUSE_MS) then
+      Exit;
+    R := FIpifyHttp.GetWithRetry(URL, NET_ATTEMPTS - 1, NET_RETRY_PAUSE_MS);
+  end;
+
   if (R.ErrorMsg <> '') or (R.StatusCode <> 200) then
     Exit;
 
@@ -487,6 +554,7 @@ var
   CurrentIp, IpSource, Errors: string;
   Details: TIpGeoData;
   IpFromIpify: Boolean;
+  NoInternet: Boolean;
 
   procedure AddErr(const S: string);
   begin
@@ -506,7 +574,10 @@ begin
 
   // === Step 1: obtain IP. ipify first, GeoJS as fallback. ===
   LogInfo('[Network] IP request: ipify');
-  CurrentIp := FetchIpFromIpify;
+  CurrentIp := FetchIpFromIpify(NoInternet);
+
+  if Cancelled then
+    Exit(CancelledGeo);
 
   if CurrentIp <> '' then
   begin
@@ -514,6 +585,8 @@ begin
     IpSource := 'ipify';
     LogInfo('[Network] IP obtained from ipify: ' + CurrentIp);
   end
+  else if NoInternet then
+    AddErr('ipify unavailable')
   else
   begin
     AddErr('ipify unavailable');
@@ -535,7 +608,10 @@ begin
     end;
   end;
 
-  // If both IP sources failed, check general internet connectivity.
+  if Cancelled then
+    Exit(CancelledGeo);
+
+  // No IP from any source.
   if CurrentIp = '' then
   begin
     LogWarn('[Network] All IP sources failed');
@@ -543,7 +619,11 @@ begin
     FHasLastGeo := False;
 
     Result := EmptyGeo;
-    Result.State := CheckInternet;
+    // Connectivity was already checked (or ipify answered), no second probe.
+    if NoInternet then
+      Result.State := nsOffline
+    else
+      Result.State := nsServicesDown;
     Result.ErrorMsg := Errors;
 
     if Result.State = nsServicesDown then
@@ -597,6 +677,10 @@ begin
       Exit;
     end;
 
+    // A cancelled request must not start a cooldown.
+    if Cancelled then
+      Exit(CancelledGeo);
+
     // Start cooldown after ipinfo failure.
     if not CooldownActive then
       StartCooldown(-1);
@@ -641,6 +725,9 @@ begin
     Result := Details;
     Exit;
   end;
+
+  if Cancelled then
+    Exit(CancelledGeo);
 
   LogInfo('[Network] Geo request: GeoJS (fallback for geodata)');
   Details := FetchGeoFromGeoJS(CurrentIp);

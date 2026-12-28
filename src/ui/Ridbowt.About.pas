@@ -52,6 +52,9 @@ type
     procedure ReleaseCheckTimerTick(Sender: TObject);
     procedure LayoutServiceLinks;
     procedure LayoutLicenseLinks;
+  protected
+    procedure DoShow; override;
+    procedure MakeVisibleAfterPaint(Data: PtrInt);
   public
     constructor CreateNew(AOwner: TComponent; Num: Integer); override;
     destructor Destroy; override;
@@ -215,6 +218,10 @@ var
 begin
   inherited CreateNew(AOwner, Num);
 
+  DoubleBuffered := True;
+  AlphaBlend := True;
+  AlphaBlendValue := 0;
+
   ShowHint := True;
 
   BorderStyle := bsDialog;
@@ -369,6 +376,20 @@ begin
   FReleaseCheckTimer.Enabled := False;
   FReleaseCheckTimer.Interval := 250;
   FReleaseCheckTimer.OnTimer := @ReleaseCheckTimerTick;
+end;
+
+procedure TFormAbout.DoShow;
+begin
+  inherited DoShow;
+
+  // Show the form only after its contents have been painted.
+  Application.QueueAsyncCall(@MakeVisibleAfterPaint, 0);
+end;
+
+procedure TFormAbout.MakeVisibleAfterPaint(Data: PtrInt);
+begin
+  Update;
+  AlphaBlendValue := 255;
 end;
 
 destructor TFormAbout.Destroy;

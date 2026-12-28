@@ -26,11 +26,13 @@ type
     FIdle: TIdleDetector;
     FIdleIntervalSec: Integer;
     FLastIntervalSec: Integer;
+    FInitialCheckPending: Boolean;
 
     procedure StorePending(const AData: TIpGeoData;
       AReason: TIpUpdateReason);
     function TakeForceRequest: Boolean;
     function TakeIdleWakeRequest: Boolean;
+    function IsCancelled: Boolean;
     procedure SleepInterruptible(ATotalMs: Integer);
     function CurrentIntervalSec: Integer;
     function JitteredIntervalSec(ABaseIntervalSec: Integer;
@@ -67,6 +69,7 @@ begin
 
   FLock := TCriticalSection.Create;
   FFetcher := TIpFetcher.Create(AConfig);
+  FFetcher.CancelCheck := @IsCancelled;
 
   if AIntervalSec <= 0 then
     FIntervalSec := 0
@@ -90,6 +93,7 @@ begin
   FPendingReason := iurScheduled;
   FForceFlag := 0;
   FIdleWakeFlag := 0;
+  FInitialCheckPending := True;
 
   Start;
 end;
@@ -102,6 +106,11 @@ begin
   FFetcher.Free;
   FLock.Free;
   inherited Destroy;
+end;
+
+function TIpWorker.IsCancelled: Boolean;
+begin
+  Result := Terminated;
 end;
 
 procedure TIpWorker.RequestForceUpdate;
@@ -239,9 +248,16 @@ begin
 
   while not Terminated do
   begin
-    // Interval 0: wait for manual requests only.
+    // The first check always runs once, even when automatic polling is disabled.
+    if FInitialCheckPending then
+    begin
+      FInitialCheckPending := False;
+      Force := False;
+      Reason := iurScheduled;
+    end
+    // Interval 0: wait for manual requests only after the initial check.
     // Idle detection remains active but cannot trigger network requests.
-    if FIntervalSec = 0 then
+    else if FIntervalSec = 0 then
     begin
       Force := TakeForceRequest;
 
@@ -277,6 +293,9 @@ begin
 
       Force := Reason = iurManualForced;
     end;
+
+    if Reason <> iurManualForced then
+      LogSeparator;
 
     case Reason of
       iurManualForced:

@@ -61,6 +61,7 @@ function TIdleDetector.UserIdleMinutes: Integer;
 var
   Lii: TLastInputInfo;
   NowTick: UInt64;
+  ElapsedMs: Int64;
 begin
   Result := 0;
 
@@ -69,10 +70,13 @@ begin
     Exit;
 
   NowTick := GetTickCount64Ex;
-  if NowTick <= Lii.dwTime then
-    Exit;
 
-  Result := Integer((NowTick - Lii.dwTime) div 60000);
+  // dwTime is a 32-bit tick count that wraps every 49.7 days:
+  // compare only the low 32 bits, modulo 2^32.
+  ElapsedMs := (Int64(NowTick and $FFFFFFFF) - Int64(Lii.dwTime))
+    and $FFFFFFFF;
+
+  Result := Integer(ElapsedMs div 60000);
 end;
 
 function TIdleDetector.Update: TIdleState;

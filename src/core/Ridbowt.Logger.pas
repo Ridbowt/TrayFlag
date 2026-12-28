@@ -19,6 +19,7 @@ function LogMoveToPath(const APath: string): Boolean;
 function LogCommitMove(const APath: string): Boolean;
 procedure LogRollbackMove(const APath, ASourcePath: string);
 procedure Log(Level: TLogLevel; const Msg: string);
+procedure LogSeparator;
 
 procedure LogDebug(const Msg: string);
 procedure LogInfo(const Msg: string);
@@ -37,7 +38,7 @@ var
   FLogSize: Int64;
 
 const
-  MAX_LOG_SIZE = 10 * 1024 * 1024; // 10 MB
+  MAX_LOG_SIZE = 2 * 1024 * 1024; // 2 MB
   LOG_FILE_NAME = 'RidbowtTrayFlag.log';
 
 function GetThreadId: Cardinal;
@@ -471,6 +472,11 @@ end;
 procedure LogInfo(const Msg: string);
 begin
   Log(llInfo, Msg);
+end;
+
+procedure LogSeparator;
+begin
+  Log(llInfo, '------------------------------------------------------------');
 end;
 
 procedure LogWarn(const Msg: string);
